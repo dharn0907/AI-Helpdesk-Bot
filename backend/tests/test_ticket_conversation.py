@@ -506,20 +506,29 @@ class TicketConversationTests(unittest.TestCase):
             "timeout_missing_fields": ["Email address"],
         }
 
-        with patch("main._next_missing_ticket_field", side_effect=AssertionError(
-            "Timeout submission must not block on unavailable contact fields."
-        )), \\
-             patch("main._check_duplicate_ticket", return_value=None), \\
-             patch("main.create_support_ticket", return_value="TKT-TIMEOUT") as mock_create, \\
-             patch("main._ticket_additional_details_for_storage", return_value=(
-                 "Customer information still required: Email address"
-             )), \\
-             patch("main._ticket_custom_fields_for_storage", return_value={}), \\
-             patch("main._update_historical_solution_attempt"), \\
-             patch("main._save_and_return", return_value={
-                 "ticket_created": True,
-                 "ticket_id": "TKT-TIMEOUT",
-             }):
+        with (
+            patch(
+                "main._next_missing_ticket_field",
+                side_effect=AssertionError(
+                    "Timeout submission must not block on unavailable contact fields."
+                ),
+            ),
+            patch("main._check_duplicate_ticket", return_value=None),
+            patch("main.create_support_ticket", return_value="TKT-TIMEOUT") as mock_create,
+            patch(
+                "main._ticket_additional_details_for_storage",
+                return_value="Customer information still required: Email address",
+            ),
+            patch("main._ticket_custom_fields_for_storage", return_value={}),
+            patch("main._update_historical_solution_attempt"),
+            patch(
+                "main._save_and_return",
+                return_value={
+                    "ticket_created": True,
+                    "ticket_id": "TKT-TIMEOUT",
+                },
+            ),
+        ):
             result = main._finish_ticket_creation(
                 state,
                 [],
