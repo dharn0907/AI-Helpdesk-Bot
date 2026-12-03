@@ -4118,6 +4118,26 @@ def chat(data: dict):
         policy_knowledge_type = "ticket"
         print("POLICY QUESTION ROUTING OVERRIDE: Ticket KB; no ticket intake")
 
+
+    # The universal classifier decides the conversation route. This optional
+    # domain-neutral subtype model only enriches genuine business enquiries.
+    business_intent_result = None
+    if category == "PRODUCT_ENQUIRY":
+        try:
+            from services.business_intent_service import classify_business_intent
+
+            business_intent_result = classify_business_intent(user_message)
+            print(
+                "BUSINESS ENQUIRY SUBTYPE:",
+                business_intent_result.get("intent"),
+                "CONFIDENCE:",
+                business_intent_result.get("confidence"),
+            )
+        except Exception as exc:
+            # A supporting classifier must never make the main chatbot unavailable.
+            print(f"Business-intent classification unavailable: {exc}")
+            business_intent_result = None
+
     print("FINAL ROUTING CATEGORY:", category)
 
     # Explicit order-fulfilment failures are support complaints, not product
@@ -4351,6 +4371,19 @@ def chat(data: dict):
         business_context = ""
 
         if category == "PRODUCT_ENQUIRY":
+            if (
+                business_intent_result
+                and float(business_intent_result.get("confidence", 0.0)) >= 0.45
+            ):
+                business_context = (
+                    "SUPPORTING BUSINESS-ENQUIRY CLASSIFICATION: "
+                    f"{business_intent_result.get('intent', 'OTHER_BUSINESS_ENQUIRY')}. "
+                    "Use this only as a tentative description of the customer's "
+                    "business-enquiry type. The customer's actual message, active "
+                    "company configuration, and retrieved company knowledge are "
+                    "authoritative. Do not assume an industry or invent capabilities. "
+                )
+
             business_context = (
                 "The customer has a business-related enquiry. "
                 "Understand the actual subject of the question using the "
