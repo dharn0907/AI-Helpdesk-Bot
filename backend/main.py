@@ -900,26 +900,50 @@ def save_history(history, user_message, reply):
     return history[-20:]
 
 def get_ticket_category(intent):
-    intent = (intent or "").lower().strip()
+    """Map every trained complaint intent to a stable ticket category.
+
+    The classifier labels are sourced from backend/data/intent_dataset.csv.
+    Normalize punctuation/case so older labels and model output variants map
+    consistently instead of silently becoming "Other".
+    """
+    intent_key = re.sub(
+        r"[^a-z0-9]+", "_", str(intent or "").casefold()
+    ).strip("_")
 
     category_mapping = {
-        "login_issue": "Login / Authentication",
-        "authentication": "Login / Authentication",
+        # Product condition, damage, faults and warranty
+        "product_issue": "Product / Service Issues",
+        "product_damage": "Product / Service Issues",
+        "damaged_product": "Product / Service Issues",
+        "technical_issue": "Technical Issues",
+        "technical_issues": "Technical Issues",
+        "bug_report": "Technical Issues",
+        "warranty_request": "Warranty / Repairs",
+        "repair_request": "Warranty / Repairs",
+        # Orders and fulfilment
         "delivery_tracking": "Delivery / Shipping",
         "delivery_issue": "Delivery / Shipping",
+        "order_status_enquiry": "Delivery / Shipping",
+        "order_issue": "Delivery / Shipping",
+        "cancellation_request": "Order / Cancellation",
+        "exchange_request": "Refunds / Returns",
+        # Billing and post-purchase
         "duplicate_payment": "Payment / Billing",
         "payment_issue": "Payment / Billing",
         "refund_request": "Refunds / Returns",
         "return_request": "Refunds / Returns",
-        "technical_issue": "Technical Issues",
-        "bug_report": "Technical Issues",
+        # Account access and profile
+        "login_issue": "Login / Authentication",
+        "authentication": "Login / Authentication",
         "account_issue": "Account Management",
         "account_management": "Account Management",
+        # Non-complaint/legacy labels retained for compatibility
         "product_question": "Product / Service Questions",
         "feature_request": "Feature Requests",
+        "general_enquiry": "General Enquiry",
     }
 
-    return category_mapping.get(intent, "Other")
+    return category_mapping.get(intent_key, "Other")
 
 def create_support_ticket(
     customer_message,
@@ -1435,10 +1459,14 @@ def _get_ticket_intake_fields(company_id, intent):
         category_aliases = {
             "delivery shipping": {"order", "orders", "order issue", "order status", "delivery", "shipping"},
             "payment billing": {"payment", "payments", "billing"},
-            "refunds returns": {"refund", "refunds", "return", "returns"},
+            "refunds returns": {"refund", "refunds", "return", "returns", "exchange"},
             "login authentication": {"login", "authentication", "account access"},
-            "technical issues": {"technical", "technical issue", "bug report"},
+            "technical issues": {"technical", "technical issue", "bug report", "device fault", "software bug"},
             "account management": {"account", "profile"},
+            "product service issues": {"product issue", "product issues", "damaged product", "product damage", "broken product"},
+            "warranty repairs": {"warranty", "repair", "repairs", "replacement under warranty"},
+            "order cancellation": {"cancellation", "cancel order", "order cancellation"},
+            "general enquiry": {"general enquiry", "general question"},
         }
         for category in config.get("categories") or []:
             key = str(category.get("key") or "").lower()
