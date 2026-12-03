@@ -68,6 +68,10 @@ class TicketConversationTests(unittest.TestCase):
                 return knowledge_query
             if model_name == "PendingTicketConversation":
                 return pending_ticket_query
+            if model_name == "TicketIntakeConfiguration":
+                intake_query = MagicMock()
+                intake_query.filter.return_value.first.return_value = None
+                return intake_query
 
             raise AssertionError(
                 f"Unexpected database model in test: {model_name}"
@@ -423,6 +427,8 @@ class TicketConversationTests(unittest.TestCase):
                 "issue_summary": "The customer cannot log in because an error appears after entering the password, and the issue occurs only on mobile.",
                 "needs_clarification": False,
                 "clarification_question": "",
+                "information_complete": True,
+                "missing_information": [],
             },
         ]
 
