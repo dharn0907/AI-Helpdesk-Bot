@@ -4186,12 +4186,12 @@ def chat(data: dict):
     # broad support classification trigger domain rejection or ticket intake
     # until the customer explains what help they need.
     purchase_context_only = bool(re.search(
-        r"\\b(?:i|we)\\s+(?:just\\s+)?(?:bought|purchased|ordered)\\b",
-        re.sub(r"\\s+", " ", user_message.lower()).strip(),
+        r"\b(?:i|we)\s+(?:just\s+)?(?:bought|purchased|ordered)\b",
+        re.sub(r"\s+", " ", user_message.lower()).strip(),
     )) and not bool(re.search(
-        r"\\b(return|refund|exchange|replace|damaged|defective|faulty|broken|"
+        r"\b(return|refund|exchange|replace|damaged|defective|faulty|broken|"
         r"cracked|not working|doesn't work|does not work|wrong item|"
-        r"not delivered|not received|missing|overcharged|charged twice)\\b",
+        r"not delivered|not received|missing|overcharged|charged twice)\b",
         user_message.lower(),
     ))
     if (
