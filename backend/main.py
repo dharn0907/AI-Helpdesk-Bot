@@ -845,9 +845,51 @@ def is_urgent_safety_message(message):
     )
 
 def valid_email(email):
-    """Validate customer email format."""
-    pattern = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
-    return isinstance(email, str) and re.match(pattern, email) is not None
+    """Validate email syntax and domain structure (not mailbox deliverability)."""
+    if not isinstance(email, str):
+        return False
+    value = email.strip()
+    if len(value) > 254 or not value or value.count("@") != 1:
+        return False
+    local, domain = value.rsplit("@", 1)
+    if (
+        not local or len(local) > 64 or local.startswith(".")
+        or local.endswith(".") or ".." in local
+        or not re.fullmatch(r"[A-Za-z0-9.!#$%&'*+/=?^`{|}~-]+", local)
+    ):
+        return False
+    if not domain or len(domain) > 253 or "." not in domain:
+        return False
+    labels = domain.rstrip(".").split(".")
+    if len(labels) < 2:
+        return False
+    if any(
+        not label or len(label) > 63
+        or label.startswith("-") or label.endswith("-")
+        or not re.fullmatch(r"[A-Za-z0-9-]+", label)
+        for label in labels
+    ):
+        return False
+    return len(labels[-1]) >= 2 and labels[-1].isalpha()
+
+
+def valid_phone(phone):
+    """Validate a real phone-number pattern using Google's libphonenumber data.
+
+    International format (+country code) is required so validation does not
+    guess a country for a multi-tenant service.
+    """
+    if not isinstance(phone, str):
+        return False
+    value = phone.strip()
+    if not value or not value.startswith("+"):
+        return False
+    try:
+        import phonenumbers
+        parsed = phonenumbers.parse(value, None)
+        return phonenumbers.is_possible_number(parsed) and phonenumbers.is_valid_number(parsed)
+    except (ImportError, phonenumbers.NumberParseException, Exception):
+        return False
 
 
 def save_history(history, user_message, reply):
@@ -2316,9 +2358,13 @@ def chat(data: dict):
             pending_ticket["customer_email"] = value
             state["customer_email"] = value
         elif field_type == "phone":
-            digits = re.sub(r"\D", "", value)
-            if len(digits) < 7 or len(digits) > 15:
-                return _save_and_return(state, history, user_message, "Could you check that phone number and send it again, including the country code if needed?", ticket_created=False, awaiting_custom_field=True, conversation_status="collecting_ticket_information")
+            if not valid_phone(value):
+                return _save_and_return(
+                    state, history, user_message,
+                    "That doesn't look like a valid phone number. Please resend it in international format, including + and your country code (for example, +919876543210).",
+                    ticket_created=False, awaiting_custom_field=True,
+                    conversation_status="collecting_ticket_information",
+                )
             pending_ticket.setdefault("custom_fields", {})[field_key] = value
         elif field_type == "select":
             options = [str(option).strip().lower() for option in field.get("options", [])]
