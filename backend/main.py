@@ -2614,7 +2614,7 @@ def chat(data: dict):
 
     # Email collection is handled by its dedicated handler below. Only
     # active investigation steps should enter the ticket interpretation engine.
-    if pending_ticket and current_step != "customer_email":
+    if pending_ticket and current_step not in {"customer_email", "awaiting_ticket_direction"}:
 
         if current_step == "awaiting_new_issue_confirmation":
             choice = user_message.strip().lower().strip(" .,!?")
