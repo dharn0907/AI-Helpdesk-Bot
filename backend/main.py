@@ -4384,7 +4384,7 @@ def chat(data: dict):
                     "authoritative. Do not assume an industry or invent capabilities. "
                 )
 
-            business_context = (
+            business_context += (
                 "The customer has a business-related enquiry. "
                 "Understand the actual subject of the question using the "
                 "active company's configuration and knowledge base. "
