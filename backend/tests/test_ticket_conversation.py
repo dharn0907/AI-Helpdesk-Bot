@@ -488,6 +488,51 @@ class TicketConversationTests(unittest.TestCase):
 
 
 
+    def test_timeout_submission_creates_validated_ticket_without_missing_contact(self):
+        state = {
+            "session_id": self.session_id,
+            "company_id": 202,
+            "chatbot_id": 101,
+            "_timeout_submission": True,
+            "pending_ticket": {},
+        }
+        pending = {
+            "original_complaint": "My account login is failing.",
+            "issue_summary": "I cannot log in because the app rejects my correct password.",
+            "summary_confirmed": True,
+            "intent": "ACCOUNT_ISSUE",
+            "intervention": "REQUIRED",
+            "intervention_confidence": 0.9,
+            "timeout_missing_fields": ["Email address"],
+        }
+
+        with patch("main._next_missing_ticket_field", side_effect=AssertionError(
+            "Timeout submission must not block on unavailable contact fields."
+        )), \\
+             patch("main._check_duplicate_ticket", return_value=None), \\
+             patch("main.create_support_ticket", return_value="TKT-TIMEOUT") as mock_create, \\
+             patch("main._ticket_additional_details_for_storage", return_value=(
+                 "Customer information still required: Email address"
+             )), \\
+             patch("main._ticket_custom_fields_for_storage", return_value={}), \\
+             patch("main._update_historical_solution_attempt"), \\
+             patch("main._save_and_return", return_value={
+                 "ticket_created": True,
+                 "ticket_id": "TKT-TIMEOUT",
+             }):
+            result = main._finish_ticket_creation(
+                state,
+                [],
+                "The customer did not respond before timeout.",
+                self.session_id,
+                pending,
+            )
+
+        self.assertTrue(result["ticket_created"])
+        self.assertEqual(result["ticket_id"], "TKT-TIMEOUT")
+        self.assertIsNone(mock_create.call_args.kwargs["customer_email"])
+        self.assertNotIn("pending_ticket", state)
+
     def test_robbery_triggers_safety_guidance_before_ticket_creation(self):
         safety_result = {
             "category": "CUSTOMER_ISSUE",
