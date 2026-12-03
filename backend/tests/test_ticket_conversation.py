@@ -300,14 +300,14 @@ class TicketConversationTests(unittest.TestCase):
         self.assertEqual(result["relevant_details"], "")
         self.assertEqual(pending["issue_summary"], original_summary)
 
-    def test_summary_yes_moves_to_email_collection(self):
+    def test_summary_yes_moves_to_configured_contact_collection(self):
         pending = main.conversation_states[self.session_id]["pending_ticket"]
         pending["step"] = "awaiting_summary_confirmation"
 
         result = self.send_message("YES")
 
-        self.assertEqual(pending["step"], "customer_email")
-        self.assertTrue(result["awaiting_email"])
+        self.assertEqual(pending["step"], "collecting_custom_fields")
+        self.assertTrue(result["awaiting_custom_field"])
         self.assertFalse(result["ticket_created"])
 
     def test_summary_no_returns_to_detail_collection(self):
@@ -350,17 +350,19 @@ class TicketConversationTests(unittest.TestCase):
 
     def test_invalid_email_is_rejected(self):
         pending = main.conversation_states[self.session_id]["pending_ticket"]
-        pending["step"] = "customer_email"
+        pending["step"] = "collecting_custom_fields"
+        pending["current_intake_field"] = "email"
 
         result = self.send_message("invalid-email")
 
-        self.assertEqual(pending["step"], "customer_email")
-        self.assertTrue(result["awaiting_email"])
+        self.assertEqual(pending["step"], "collecting_custom_fields")
+        self.assertTrue(result["awaiting_custom_field"])
         self.assertFalse(result["ticket_created"])
 
     def test_valid_email_creates_ticket_with_details(self):
         pending = main.conversation_states[self.session_id]["pending_ticket"]
-        pending["step"] = "customer_email"
+        pending["step"] = "collecting_custom_fields"
+        pending["current_intake_field"] = "email"
         pending["additional_details"] = (
             "The error appears after entering the password."
         )
@@ -448,7 +450,7 @@ class TicketConversationTests(unittest.TestCase):
 
             summary_result = self.send_message("YES")
 
-            self.assertTrue(summary_result["awaiting_email"])
+            self.assertTrue(summary_result["awaiting_custom_field"])
 
             ticket_result = self.send_message("customer@example.com")
 
