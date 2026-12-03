@@ -2,7 +2,7 @@ import json
 import re
 
 from services.llm_service import (
-    llm,
+    conversation_llm,
     extract_response_text,
     parse_json_response,
 )
@@ -437,11 +437,19 @@ For non-issue messages, do not modify the existing issue information.
 """
 
     try:
-        response = llm.invoke(prompt)
+        response = conversation_llm.invoke(prompt)
         response_text = extract_response_text(response.content)
         result = parse_json_response(response_text)
+        if not isinstance(result, dict):
+            # Preserve a short diagnostic preview so malformed model output
+            # is distinguishable from a genuine UNCERTAIN classification.
+            preview = response_text[:500].replace("\\n", " ")
+            print(
+                "Ticket investigation returned invalid JSON; "
+                f"response preview: {preview}"
+            )
     except Exception as exc:
-        print(f"Ticket conversation analysis failed: {exc}")
+        print(f"Ticket conversation analysis failed: {type(exc).__name__}: {exc}")
         result = None
 
     allowed_actions = {
