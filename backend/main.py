@@ -4182,22 +4182,10 @@ def chat(data: dict):
 
     print("FINAL ROUTING CATEGORY:", category)
 
-    # A bare purchase statement is context, not a complaint. Do not let a
-    # broad support classification trigger domain rejection or ticket intake
-    # until the customer explains what help they need.
-    purchase_context_only = bool(re.search(
-        r"\b(?:i|we)\s+(?:just\s+)?(?:bought|purchased|ordered)\b",
-        re.sub(r"\s+", " ", user_message.lower()).strip(),
-    )) and not bool(re.search(
-        r"\b(return|refund|exchange|replace|damaged|defective|faulty|broken|"
-        r"cracked|not working|doesn't work|does not work|wrong item|"
-        r"not delivered|not received|missing|overcharged|charged twice)\b",
-        user_message.lower(),
-    ))
-    if (
-        category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE"}
-        and purchase_context_only
-    ):
+    # PURCHASE_CONTEXT is a semantic conversation classification, not a
+    # keyword heuristic. It preserves the purchase context without opening
+    # complaint intake until the customer explains what help is needed.
+    if category == "PURCHASE_CONTEXT":
         return _save_and_return(
             state,
             history,
@@ -4205,7 +4193,7 @@ def chat(data: dict):
             "What would you like help with regarding your purchase?",
             ticket_created=False,
             conversation_status="clarifying_purchase_context",
-            response_source="purchase_context_clarification",
+            response_source="semantic_purchase_context",
         )
 
     # Explicit order-fulfilment failures are support complaints, not product
