@@ -355,7 +355,14 @@ CLASSIFICATION CATEGORIES:
 
    Questions about products, features, availability and specifications.
 
-4. CUSTOMER_ISSUE
+4. PURCHASE_CONTEXT
+
+   The customer mentions a purchase, order, or ownership fact but has
+   not yet communicated a problem, dissatisfaction, or request for help.
+   Ask what they need help with regarding that purchase. Do not start
+   complaint intake or reject the message as outside company scope.
+
+5. CUSTOMER_ISSUE
 
    A new customer problem or complaint.
 
@@ -447,6 +454,17 @@ PRODUCT AND CORRECTION TRACKING:
 
 - Do not classify a greeting as a complaint.
 
+- A statement that only establishes a purchase or ownership context is
+  PURCHASE_CONTEXT, not CUSTOMER_ISSUE. Examples include a customer
+  mentioning that they bought or received something without yet saying
+  what they need help with. These are semantic examples, not keyword
+  triggers: interpret the full meaning and conversation history.
+- When the customer describes a problem, dissatisfaction, failed outcome,
+  or asks for help resolving a negative experience involving the company's
+  products or services, classify it as CUSTOMER_ISSUE even when expressed
+  indirectly or without standard complaint terminology.
+- When a purchase statement follows an earlier question about an issue,
+  interpret it as an answer in that context rather than a new category.
 - Do not classify a normal product enquiry as a complaint.
 
 - Do not treat every message containing words like "order",
@@ -500,7 +518,7 @@ Return ONLY one valid JSON object in this exact structure:
 
 }}
 
-The category must be one of the eight categories listed above.
+The category must be one of the nine categories listed above.
 
 CUSTOMER CONVERSATION HISTORY:
 
@@ -529,6 +547,8 @@ LATEST CUSTOMER MESSAGE:
         "GENERAL_QUESTION",
 
         "PRODUCT_ENQUIRY",
+
+        "PURCHASE_CONTEXT",
 
         "CUSTOMER_ISSUE",
 
