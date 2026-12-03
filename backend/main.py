@@ -3149,6 +3149,61 @@ def chat(data: dict):
         action = interpretation.get("action", "UNCERTAIN")
         confidence = interpretation.get("confidence", 0.0)
 
+        # Contextual recovery: if the investigation model fails to classify
+        # a substantive reply immediately after the bot asked the customer
+        # to describe/explain the active issue, preserve it as a new detail.
+        # This is conversation-state based, not a domain keyword classifier.
+        if (
+            action == "UNCERTAIN"
+            and pending_ticket.get("original_complaint")
+            and user_message.strip()
+            and history
+        ):
+            last_assistant_message = next(
+                (
+                    str(item.get("content") or "")
+                    for item in reversed(history)
+                    if item.get("role") == "assistant"
+                ),
+                "",
+            ).casefold()
+            detail_request_patterns = (
+                r"\\b(describe|explain|tell me|share|elaborate)\\b.{0,100}\\b(problem|issue|happened|experiencing|details|help)\\b",
+                r"\\bwhat happened\\b",
+                r"\\bmore about (the )?(problem|issue)\\b",
+            )
+            was_asked_for_issue_details = any(
+                re.search(pattern, last_assistant_message)
+                for pattern in detail_request_patterns
+            )
+            is_short_social_or_control_message = bool(re.fullmatch(
+                r"\\s*(hi|hello|hey|thanks|thank you|okay|ok|cancel|stop|pause|yes|no)\\s*[.!?]*\\s*",
+                user_message,
+                re.IGNORECASE,
+            ))
+            if was_asked_for_issue_details and not is_short_social_or_control_message:
+                action = "ADD_DETAIL"
+                confidence = max(float(confidence or 0.0), 0.70)
+                interpretation["action"] = action
+                interpretation["confidence"] = confidence
+                interpretation["relevant_details"] = user_message.strip()
+                interpretation["issue_summary"] = (
+                    pending_ticket.get("issue_summary")
+                    or pending_ticket.get("original_complaint", "")
+                )
+                interpretation["needs_clarification"] = False
+                interpretation["clarification_question"] = ""
+                interpretation["information_complete"] = False
+                interpretation["next_question"] = (
+                    "Thanks, I've added that detail. What happened next, "
+                    "or what would you most like the support team to know "
+                    "about the problem?"
+                )
+                print(
+                    "TICKET DETAIL RECOVERY: accepted substantive reply "
+                    "to an explicit issue-description question."
+                )
+
         # A short time expression can directly answer when an active
         # complaint occurred. Accept it as a detail instead of asking
         # the customer to explain the same information again.
