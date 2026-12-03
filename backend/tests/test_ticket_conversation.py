@@ -49,6 +49,12 @@ class TicketConversationTests(unittest.TestCase):
         knowledge_query = MagicMock()
         knowledge_query.filter.return_value.all.return_value = []
 
+        # The chat endpoint checks for and restores persisted ticket state.
+        # These unit tests exercise the in-memory workflow, so no saved row
+        # should be returned by either PendingTicketConversation lookup.
+        pending_ticket_query = MagicMock()
+        pending_ticket_query.filter.return_value.first.return_value = None
+
         def fake_query(model):
             model_name = model.__name__
 
@@ -60,6 +66,8 @@ class TicketConversationTests(unittest.TestCase):
                 return config_query
             if model_name == "KnowledgeBaseRecord":
                 return knowledge_query
+            if model_name == "PendingTicketConversation":
+                return pending_ticket_query
 
             raise AssertionError(
                 f"Unexpected database model in test: {model_name}"
@@ -388,6 +396,7 @@ class TicketConversationTests(unittest.TestCase):
             "customer@example.com",
         )
 
+    @patch("main.interpret_ticket_message")
     def test_complete_ticket_conversation_end_to_end(self, mock_interpret):
 
         mock_interpret.side_effect = [
