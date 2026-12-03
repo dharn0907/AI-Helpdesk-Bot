@@ -46,7 +46,7 @@ df = df[df["text"] != ""]
 # Detect contradictory labels before deduplication. Silently keeping the first
 # row can discard valid supervision and conceal annotation mistakes.
 df["_normalized_text"] = (
-    df["text"].str.casefold().str.replace(r"\\s+", " ", regex=True)
+    df["text"].str.casefold().str.replace(r"\s+", " ", regex=True)
 )
 conflicting_labels = (
     df.groupby("_normalized_text")["intent"].nunique()
@@ -64,7 +64,6 @@ df = (
     .drop(columns=["_normalized_text"])
     .reset_index(drop=True)
 )
-df = df.drop_duplicates(subset=["text"])
 
 EXPECTED_LABELS = {
     "BUSINESS_ENQUIRY",
