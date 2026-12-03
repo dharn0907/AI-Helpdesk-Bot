@@ -240,7 +240,7 @@ class TicketConversationTests(unittest.TestCase):
         self.assertFalse(result["ticket_created"])
         self.assertEqual(result["conversation_status"], "ticket_cancelled")
 
-    @patch("services.ticket_conversation_service.llm")
+    @patch("services.ticket_conversation_service.conversation_llm")
     def test_pause_does_not_modify_issue_summary(self, mock_llm):
         from services.ticket_conversation_service import (
             interpret_ticket_message,
@@ -270,7 +270,7 @@ class TicketConversationTests(unittest.TestCase):
         self.assertEqual(result["relevant_details"], "")
         self.assertEqual(pending["issue_summary"], original_summary)
 
-    @patch("services.ticket_conversation_service.llm")
+    @patch("services.ticket_conversation_service.conversation_llm")
     def test_cancel_does_not_modify_issue_summary(self, mock_llm):
         from services.ticket_conversation_service import (
             interpret_ticket_message,
