@@ -578,5 +578,44 @@ class TicketConversationTests(unittest.TestCase):
             "semantic_safety_classification",
         )
 
+    def test_all_trained_complaint_intents_map_to_ticket_categories(self):
+        expected = {
+            "cancellation_request": "Order / Cancellation",
+            "return_request": "Refunds / Returns",
+            "product_issue": "Product / Service Issues",
+            "refund_request": "Refunds / Returns",
+            "login_issue": "Login / Authentication",
+            "payment_issue": "Payment / Billing",
+            "order_status_enquiry": "Delivery / Shipping",
+            "delivery_issue": "Delivery / Shipping",
+            "exchange_request": "Refunds / Returns",
+            "general_enquiry": "General Enquiry",
+            "warranty_request": "Warranty / Repairs",
+            "account_issue": "Account Management",
+        }
+
+        for intent, expected_category in expected.items():
+            with self.subTest(intent=intent):
+                self.assertEqual(
+                    main.get_ticket_category(intent),
+                    expected_category,
+                )
+
+    def test_ticket_category_mapping_is_case_and_separator_insensitive(self):
+        self.assertEqual(
+            main.get_ticket_category("PRODUCT-ISSUE"),
+            "Product / Service Issues",
+        )
+        self.assertEqual(
+            main.get_ticket_category(" Warranty Request "),
+            "Warranty / Repairs",
+        )
+
+    def test_unknown_ticket_intent_keeps_safe_other_fallback(self):
+        self.assertEqual(
+            main.get_ticket_category("unseen_intent_label"),
+            "Other",
+        )
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
