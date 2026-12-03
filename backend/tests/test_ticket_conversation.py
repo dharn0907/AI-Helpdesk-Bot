@@ -348,6 +348,19 @@ class TicketConversationTests(unittest.TestCase):
             "collecting_additional_details",
         )
 
+    def test_email_validation_rejects_malformed_addresses(self):
+        for value in ("dhar.com", "name@", "a..b@example.com", "name@example", "name@-bad.com"):
+            with self.subTest(value=value):
+                self.assertFalse(main.valid_email(value))
+
+    def test_email_validation_accepts_normal_address(self):
+        self.assertTrue(main.valid_email("dhar@gmail.com"))
+
+    def test_phone_validation_requires_valid_international_number(self):
+        self.assertTrue(main.valid_phone("+919876543210"))
+        self.assertFalse(main.valid_phone("1234567"))
+        self.assertFalse(main.valid_phone("+910000000000"))
+
     def test_invalid_email_is_rejected(self):
         pending = main.conversation_states[self.session_id]["pending_ticket"]
         pending["step"] = "collecting_custom_fields"
