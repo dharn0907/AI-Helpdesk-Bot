@@ -888,7 +888,7 @@ def valid_phone(phone):
         import phonenumbers
         parsed = phonenumbers.parse(value, None)
         return phonenumbers.is_possible_number(parsed) and phonenumbers.is_valid_number(parsed)
-    except (ImportError, phonenumbers.NumberParseException, Exception):
+    except Exception:
         return False
 
 
