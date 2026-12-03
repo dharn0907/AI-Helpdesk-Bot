@@ -578,6 +578,48 @@ class TicketConversationTests(unittest.TestCase):
             "semantic_safety_classification",
         )
 
+    @patch("main.interpret_ticket_message")
+    def test_uncertain_reply_to_issue_description_is_saved_as_detail(self, mock_interpret):
+        state = main.conversation_states[self.session_id]
+        state["history"] = [
+            {
+                "role": "assistant",
+                "content": (
+                    "Could you briefly describe what you need help with "
+                    "so the team knows how best to assist?"
+                ),
+            }
+        ]
+        mock_interpret.return_value = {
+            "action": "UNCERTAIN",
+            "confidence": 0.2,
+            "relevant_details": "",
+            "issue_summary": state["pending_ticket"]["issue_summary"],
+            "needs_clarification": True,
+            "clarification_question": (
+                "Could you briefly describe what you need help with?"
+            ),
+        }
+
+        result = self.send_message(
+            "The laptop arrived broken into pieces."
+        )
+
+        pending = main.conversation_states[self.session_id]["pending_ticket"]
+        self.assertFalse(result["ticket_created"])
+        self.assertIn(
+            "The laptop arrived broken into pieces.",
+            pending.get("additional_details", ""),
+        )
+        self.assertNotIn(
+            "Could you briefly describe what you need help with?",
+            result.get("reply", ""),
+        )
+        self.assertEqual(
+            result.get("conversation_status"),
+            "collecting_additional_details",
+        )
+
     def test_all_trained_complaint_intents_map_to_ticket_categories(self):
         expected = {
             "cancellation_request": "Order / Cancellation",
