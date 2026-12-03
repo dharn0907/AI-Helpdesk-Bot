@@ -76,9 +76,8 @@ def search_solved_tickets_via_mcp(
         )
 
     except Exception as exc:
-        import traceback
-        
-        print(f"MCP historical solution search failed: {exc}")
-        traceback.print_exc()
-        return none
+        # MCP is an optional retrieval enhancement. If its server is
+        # unavailable, continue the normal ticket workflow without a match.
+        print(f"MCP historical solution search unavailable: {exc}")
+        return None
     
