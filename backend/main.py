@@ -555,10 +555,36 @@ async def ticket_conversation_timeout_checker():
                     continue
                 if email and valid_email(email):
                     pending["customer_email"] = email
-                if _next_missing_ticket_field(pending, row.company_id):
+                # An abandoned conversation is only eligible for automatic
+                # submission after the customer has confirmed the issue summary.
+                # A vague or unconfirmed message must never become a ticket.
+                issue_summary = (
+                    pending.get("issue_summary")
+                    or pending.get("original_complaint")
+                    or ""
+                ).strip()
+                if not pending.get("summary_confirmed") or len(issue_summary) < 12:
                     row.status = "awaiting_confirmation"
+                    row.last_activity = now
                     db.commit()
                     continue
+
+                # The customer may have left while contact fields were being
+                # collected. Preserve what is available and record what is
+                # missing so the support team can follow up.
+                missing_fields = []
+                global_missing = _next_missing_global_ticket_field(
+                    pending, row.company_id
+                )
+                intake_missing = _next_missing_ticket_field(
+                    pending, row.company_id
+                )
+                for field in (global_missing, intake_missing):
+                    if field:
+                        label = field.get("label") or field.get("key") or "customer information"
+                        if label not in missing_fields:
+                            missing_fields.append(label)
+                pending["timeout_missing_fields"] = missing_fields
 
                 # Recover safely if a process stopped after creating this
                 # exact ticket but before removing its pending conversation.
@@ -1334,6 +1360,14 @@ def _ticket_additional_details_for_storage(pending_ticket, company_id=None):
             "\n".join(f"{key}: {value}" for key, value in custom_fields.items())
         )
 
+    missing_fields = pending_ticket.get("timeout_missing_fields") or []
+    if missing_fields:
+        sections.append(
+            "Customer information still required (conversation abandoned):\n"
+            + ", ".join(missing_fields)
+            + ". Support team should follow up with the customer."
+        )
+
     return "\n\n".join(sections)
 
 
@@ -1469,7 +1503,15 @@ def _ask_for_ticket_field(state, history, user_message, pending_ticket, field):
 def _finish_ticket_creation(state, history, user_message, session_id, pending_ticket):
     """Check for duplicates and create the ticket when appropriate."""
     email = pending_ticket.get("customer_email")
-    missing_field = _next_missing_ticket_field(pending_ticket, state.get("company_id"), include_optional=not state.get("_timeout_submission"))
+    # Normal conversations must collect every required field. On a validated
+    # inactivity timeout, create the complaint with available information and
+    # explicitly mark missing contact details for agent follow-up.
+    missing_field = (
+        None if state.get("_timeout_submission")
+        else _next_missing_ticket_field(
+            pending_ticket, state.get("company_id"), include_optional=True
+        )
+    )
     if missing_field:
         return _ask_for_ticket_field(state, history, user_message, pending_ticket, missing_field)
 
