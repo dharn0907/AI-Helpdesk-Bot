@@ -3532,7 +3532,7 @@ def chat(data: dict):
                 # A model number is product identification, not a useful
                 # investigation detail. Ask about the actual damage or symptom.
                 model_only_detail = bool(re.fullmatch(
-                    r"(?:the\\s+)?(?:laptop\\s+)?model\\s+[a-z0-9][a-z0-9-]*",
+                    r"(?:the\s+)?(?:laptop\s+)?model\s+[a-z0-9][a-z0-9-]*",
                     relevant_detail.strip(),
                     re.IGNORECASE,
                 ))
@@ -3603,9 +3603,9 @@ def chat(data: dict):
                     pending_ticket["step"] = "awaiting_summary_confirmation"
                     return _save_and_return(
                         state, history, user_message,
-                        "Thank you. Here is the summary of your support issue:\\n\\n"
+                        "Thank you. Here is the summary of your support issue:\n\n"
                         + summary
-                        + "\\n\\nIs this summary accurate? Please reply YES to confirm "
+                        + "\n\nIs this summary accurate? Please reply YES to confirm "
                         "or NO if you would like to make corrections.",
                         ticket_created=False,
                         awaiting_summary_confirmation=True,
