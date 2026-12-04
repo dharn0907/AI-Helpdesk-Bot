@@ -4333,6 +4333,87 @@ def chat(data: dict):
 
     print("FINAL ROUTING CATEGORY:", category)
 
+    # A vague request for help starts a clarification flow regardless of
+    # which broad intent label the classifiers assign (including PRODUCT_ENQUIRY).
+    normalized_issue_message = re.sub(
+        r"[^\\w\\s'-]", " ", user_message.lower()
+    )
+    normalized_issue_message = re.sub(
+        r"\\s+", " ", normalized_issue_message
+    ).strip(" -_'")
+    generic_issue_statements = {
+        "i need help", "i need some help", "need help", "need some help",
+        "i want help", "i want some help", "help me", "please help me",
+        "can you help me", "could you help me", "i have an issue",
+        "i have some issue", "i have some issues", "i have a problem",
+        "i have some problem", "i have some problems", "i have problems",
+        "i am having problems", "i am having some problems",
+        "i have trouble", "some issue", "some issues", "some problem",
+        "some problems", "an issue", "a problem",
+    }
+    if normalized_issue_message in generic_issue_statements:
+        state["awaiting_issue_details"] = True
+        state.setdefault("issue_messages", [])
+        if user_message.strip():
+            state["issue_messages"].append(user_message.strip())
+        state["issue_messages"] = state["issue_messages"][-8:]
+        return _save_and_return(
+            state, history, user_message,
+            "Of course. What happened? Please tell me which product or service "
+            "you need help with and what went wrong.",
+            ticket_created=False,
+            awaiting_issue_details=True,
+            conversation_status="clarifying_support_issue",
+            response_source="vague_issue_clarification",
+        )
+
+    # Continue the same clarification instead of restarting domain validation
+    # or losing earlier customer messages on each turn.
+    if state.get("awaiting_issue_details"):
+        state.setdefault("issue_messages", [])
+        if user_message.strip():
+            state["issue_messages"].append(user_message.strip())
+        state["issue_messages"] = state["issue_messages"][-8:]
+        clarified_complaint = " ".join(state["issue_messages"]).strip()
+        domain_result = _check_company_domain(
+            clarified_complaint, history, state.get("company_id")
+        )
+        domain_decision = str(
+            domain_result.get("decision", "UNCERTAIN")
+        ).upper()
+        print(
+            "CLARIFICATION DOMAIN DECISION:",
+            domain_decision,
+            domain_result.get("reason", ""),
+        )
+
+        if domain_decision == "OUT_OF_DOMAIN":
+            state.pop("awaiting_issue_details", None)
+            state["issue_messages"] = []
+            state.pop("domain_validated_complaint", None)
+            return _save_and_return(
+                state, history, user_message, _domain_rejection_message(),
+                ticket_created=False,
+                conversation_status="out_of_domain",
+                response_source="company_domain_validation",
+            )
+
+        if domain_decision != "IN_DOMAIN":
+            return _save_and_return(
+                state, history, user_message,
+                "I can check that for you. Which exact product did you order, "
+                "and which product did you receive? Please include the product "
+                "names so I can confirm whether this is something Nova supports.",
+                ticket_created=False,
+                awaiting_issue_details=True,
+                conversation_status="domain_clarification_required",
+                response_source="company_domain_validation",
+            )
+
+        state.pop("awaiting_issue_details", None)
+        state["domain_validated_complaint"] = clarified_complaint
+        category = "CUSTOMER_ISSUE"
+
     # PURCHASE_CONTEXT is a semantic conversation classification, not a
     # keyword heuristic. It preserves the purchase context without opening
     # complaint intake until the customer explains what help is needed.
@@ -4669,26 +4750,42 @@ def chat(data: dict):
         # Continue through domain and intent analysis before asking for
         # whichever contact fields this company has configured.
 
-        domain_result = _check_company_domain(issue_text, history, state.get("company_id"))
+        if state.pop("domain_validated_complaint", None) == issue_text:
+            domain_result = {
+                "decision": "IN_DOMAIN",
+                "reason": "The complete clarification was already validated.",
+            }
+        else:
+            domain_result = _check_company_domain(
+                issue_text, history, state.get("company_id")
+            )
         domain_decision = domain_result.get("decision", "UNCERTAIN")
         print("COMPANY DOMAIN DECISION:", domain_decision, domain_result.get("reason", ""))
 
         if domain_decision != "IN_DOMAIN":
             state.pop("pending_ticket", None)
-            state["issue_messages"] = []
             state["last_customer_complaint"] = ""
-
-            reply = (
-                _domain_rejection_message()
-                if domain_decision == "OUT_OF_DOMAIN"
-                else "Was this an order placed with our company? If so, which product "
-                     "did you order, and what went wrong?"
-            )
+            if domain_decision == "OUT_OF_DOMAIN":
+                state["issue_messages"] = []
+                state.pop("awaiting_issue_details", None)
+                reply = _domain_rejection_message()
+                status = "out_of_domain"
+            else:
+                # Preserve all customer-provided context while the product or
+                # service is still ambiguous. Never restart with a generic
+                # order question or discard the previous turn.
+                state["awaiting_issue_details"] = True
+                reply = (
+                    "Which exact product did you order, and which product "
+                    "did you receive? Please include the product names so I "
+                    "can confirm whether this is something Nova supports."
+                )
+                status = "domain_clarification_required"
             return _save_and_return(
                 state, history, user_message, reply,
                 ticket_created=False,
-                conversation_status="out_of_domain" if domain_decision == "OUT_OF_DOMAIN"
-                else "domain_clarification_required",
+                awaiting_issue_details=(domain_decision != "OUT_OF_DOMAIN"),
+                conversation_status=status,
                 response_source="company_domain_validation",
             )
 
