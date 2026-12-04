@@ -1171,6 +1171,14 @@ class TicketConversationTests(unittest.TestCase):
         self.assertIn("order confirmation", question.lower())
         self.assertNotIn("briefly explain what happened", question.lower())
 
+    def test_laptop_first_followup_uses_professional_specific_wording(self):
+        question = main._first_investigation_question(
+            "I have an issue with my laptop."
+        )
+        self.assertIn("what is going wrong", question.lower())
+        self.assertIn("try to use it", question.lower())
+        self.assertNotIn("briefly explain what happened", question.lower())
+
     @patch("main.interpret_ticket_message")
     def test_repeated_explanation_is_not_saved_as_new_investigation_detail(
         self, mock_interpret
@@ -1283,10 +1291,10 @@ class TicketConversationTests(unittest.TestCase):
         )
 
         self.assertFalse(result["ticket_created"])
-        self.assertTrue(result["awaiting_summary_confirmation"])
-        self.assertEqual(pending["step"], "awaiting_summary_confirmation")
-        self.assertIn("here is the support summary", result["reply"].lower())
-        self.assertIn("reply yes", result["reply"].lower())
+        self.assertTrue(result.get("awaiting_additional_details"))
+        self.assertEqual(pending["step"], "awaiting_anything_else")
+        self.assertIn("anything else", result["reply"].lower())
+        self.assertIn("reply no", result["reply"].lower())
 
     def test_immediate_human_ticket_request_does_not_bypass_summary(self):
         pending = main.conversation_states[self.session_id]["pending_ticket"]
