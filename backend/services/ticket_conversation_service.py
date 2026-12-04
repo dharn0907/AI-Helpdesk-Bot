@@ -93,6 +93,15 @@ DECISION PROCESS
    extra details. Set it false only when a specific material uncertainty remains.
    If the customer asks to proceed or cannot provide a detail, record that and
    use judgment rather than blocking the request.
+9a. A product name, model number, purchase statement, or contact detail is not
+    evidence that the actual problem has been explained. If the customer only
+    says a device/service is "not working", "has a problem", "is broken", or
+    uses another broad symptom without describing what they observe, do NOT
+    mark the investigation complete. Ask one diagnostic question that elicits
+    the observable behaviour (for example, what happens when they try to use
+    or turn it on), without assuming a cause. Once the customer describes a
+    concrete symptom, decide whether any further material fact is genuinely
+    needed. Do not ask for the same issue description again.
 10. If information_complete=false, missing_information must name the material
     gap and next_question must ask one focused, natural question about it.
     Never use generic prompts such as "tell me more" or "anything else".
