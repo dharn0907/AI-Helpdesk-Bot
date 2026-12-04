@@ -843,7 +843,7 @@ export default function AdminDashboard({ onBack, session, chatbot }) {
               </div>
             )}
           </div>
-          <h2 style={{ marginTop: 0 }}>Support Tickets</h2>
+          <h2 id="workspace-tickets" style={{ marginTop: 0 }}>Support Tickets</h2>
           {tickets.length === 0 && !dashboardLoading ? (
             <p style={{ color: "#6b7280" }}>No tickets found for this chatbot yet.</p>
           ) : (
