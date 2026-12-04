@@ -4471,6 +4471,40 @@ def chat(data: dict):
                 response_source="company_domain_validation",
             )
 
+        # A product/order identification alone is not a complaint. Do not
+        # start ticket intake or request contact details until the customer
+        # has described what actually went wrong.
+        latest_clarification = re.sub(
+            r"[^a-z0-9\s'-]", " ", user_message.lower()
+        )
+        latest_clarification = re.sub(
+            r"\s+", " ", latest_clarification
+        ).strip()
+        purchase_or_identification_only = bool(re.search(
+            r"\b(?:i\s+)?(?:have\s+)?(?:ordered|order|bought|purchased|"
+            r"received|got)\b|\bmodel\s+[a-z0-9-]+\b",
+            latest_clarification,
+        )) and not bool(re.search(
+            r"\b(?:problem|problems|issue|issues|fault|faulty|broken|"
+            r"damaged|defective|not working|doesn't work|does not work|"
+            r"won't work|will not work|failed|missing|wrong|different|"
+            r"overheating|crashing|freezing|stuck|error|unable to|"
+            r"can't|cannot|doesn't turn|won't turn)\b",
+            latest_clarification,
+        ))
+        if purchase_or_identification_only:
+            state["awaiting_issue_details"] = True
+            return _save_and_return(
+                state, history, user_message,
+                "Thanks for identifying the product. What exactly is going "
+                "wrong with it? Please describe what you notice when you try "
+                "to use it.",
+                ticket_created=False,
+                awaiting_issue_details=True,
+                conversation_status="clarifying_support_issue",
+                response_source="product_identified_issue_not_yet_described",
+            )
+
         state.pop("awaiting_issue_details", None)
         state["domain_validated_complaint"] = clarified_complaint
         category = "CUSTOMER_ISSUE"
