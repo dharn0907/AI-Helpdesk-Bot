@@ -25,7 +25,7 @@ const fields = [
   ["advanced_instructions", "Advanced instructions"]
 ];
 
-export default function AdminDashboard({ onBack, session, chatbot }) {
+export default function AdminDashboard({ onBack, session, chatbot, activeSection = "overview" }) {
   const [companyId, setCompanyId] = useState(null);
   const [companyName, setCompanyName] = useState("");
   const [newCompanyName, setNewCompanyName] = useState("");
@@ -692,7 +692,7 @@ export default function AdminDashboard({ onBack, session, chatbot }) {
   };
 
   return (
-    <main className="company-admin-content" style={{
+    <main className={`company-admin-content section-${activeSection}`} style={{
       minHeight: "100vh",
       background: "#f3f4f6",
       padding: "28px 16px",
@@ -725,7 +725,7 @@ export default function AdminDashboard({ onBack, session, chatbot }) {
               background: "#374151"
             }}
           >
-            Back to Customer Chat
+            Back to chatbot list
           </button>
           <button type="button" onClick={deleteSelectedChatbot}
             style={{ marginLeft: 8, background: "#dc2626", color: "#fff", border: 0, borderRadius: 6, padding: "9px 13px", cursor: "pointer" }}>
