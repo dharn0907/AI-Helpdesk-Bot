@@ -4730,7 +4730,13 @@ def chat(data: dict):
     
     print("FRESH COMPLAINT BRANCH TRACE:", state_key, "pending:", (state.get("pending_ticket") or {}).get("step"))
     if category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE"} and not state.get("pending_ticket"):
-        if category == "CUSTOMER_ISSUE" or not state.get("issue_messages"):
+        prevalidated_complaint = state.get("domain_validated_complaint")
+        if prevalidated_complaint:
+            # Keep the exact conversation that passed domain validation so
+            # the next stage does not silently discard it or revalidate a
+            # shorter, different message.
+            state["issue_messages"] = [prevalidated_complaint]
+        elif category == "CUSTOMER_ISSUE" or not state.get("issue_messages"):
             state["issue_messages"] = [user_message]
         else:
             state["issue_messages"].append(user_message)
