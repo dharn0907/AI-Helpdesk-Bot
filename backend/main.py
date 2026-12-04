@@ -4860,14 +4860,14 @@ def chat(data: dict):
                 reply = _domain_rejection_message()
                 status = "out_of_domain"
             else:
-                # Preserve all customer-provided context while the product or
-                # service is still ambiguous. Never restart with a generic
-                # order question or discard the previous turn.
+                # A fresh, vague complaint must get a neutral clarification.
+                # Do not assume this is a wrong-item/order problem: that
+                # question belongs only to conversations that actually mention
+                # receiving a different item.
                 state["awaiting_issue_details"] = True
                 reply = (
-                    "Which exact product did you order, and which product "
-                    "did you receive? Please include the product names so I "
-                    "can confirm whether this is something Nova supports."
+                    "I can help check that. Which electronics product are you "
+                    "having trouble with, and what exactly is happening?"
                 )
                 status = "domain_clarification_required"
             return _save_and_return(
