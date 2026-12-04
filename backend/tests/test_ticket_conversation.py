@@ -1174,6 +1174,39 @@ class TicketConversationTests(unittest.TestCase):
         self.assertIn("don't need to repeat", result["reply"].lower())
 
     @patch("main.interpret_ticket_message")
+    def test_generic_not_working_symptom_cannot_complete_investigation(
+        self, mock_interpret
+    ):
+        mock_interpret.return_value = {
+            "action": "ADD_DETAIL",
+            "confidence": 0.99,
+            "relevant_details": "The laptop is not working.",
+            "issue_summary": "Customer's laptop is not working.",
+            "missing_information": [],
+            "next_question": "",
+            "information_complete": True,
+            "needs_clarification": False,
+            "clarification_question": "",
+            "contradictions": [],
+            "corrections": [],
+        }
+        pending = main.conversation_states[self.session_id]["pending_ticket"]
+        pending["original_complaint"] = "I ordered a laptop."
+        pending["issue_summary"] = pending["original_complaint"]
+        pending["detail_messages"] = []
+        pending["additional_details"] = ""
+        pending["step"] = "additional_details"
+
+        result = self.send_message("The laptop is not working.")
+
+        self.assertFalse(result["ticket_created"])
+        self.assertEqual(
+            result["conversation_status"], "collecting_additional_details"
+        )
+        self.assertNotIn("awaiting_summary_confirmation", result)
+        self.assertIn("what happens when you try to use", result["reply"].lower())
+
+    @patch("main.interpret_ticket_message")
     def test_im_done_cannot_complete_investigation_without_any_new_detail(
         self, mock_interpret
     ):
