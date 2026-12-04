@@ -4699,6 +4699,12 @@ def chat(data: dict):
             "i need some help", "some problem", "some issue",
         }
         if normalized_turn in vague_turns:
+            # Keep every customer clarification turn, including vague restatements,
+            # so a later domain check sees the complete conversation.
+            state.setdefault("issue_messages", [])
+            if user_message.strip():
+                state["issue_messages"].append(user_message.strip())
+            state["issue_messages"] = state["issue_messages"][-8:]
             return _save_and_return(
                 state, history, user_message,
                 "I understand. Which product is this about—a laptop, smartphone, "
