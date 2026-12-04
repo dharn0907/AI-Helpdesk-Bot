@@ -3194,11 +3194,9 @@ def chat(data: dict):
                 interpretation["needs_clarification"] = False
                 interpretation["clarification_question"] = ""
                 interpretation["information_complete"] = False
-                interpretation["next_question"] = (
-                    "Thanks, I've added that detail. What happened next, "
-                    "or what would you most like the support team to know "
-                    "about the problem?"
-                )
+                # Let the response model choose the next question from the
+                # complete case context; do not inject a generic diagnostic prompt.
+                interpretation["next_question"] = ""
                 print(
                     "TICKET DETAIL RECOVERY: accepted substantive reply "
                     "to an explicit issue-description question."
@@ -3380,10 +3378,15 @@ def chat(data: dict):
                                 f"Missing information: "
                                 f"{missing_information}\n"
                                 f"Corrections: {corrections}\n\n"
-                                "Acknowledge the latest information "
-                                "naturally. Ask at most one useful "
-                                "follow-up question. Do not repeat "
-                                "answered questions. Do not invent facts. "
+                                "You are continuing a universal support investigation. "
+                                "Review the full conversation and all collected facts. "
+                                "Decide whether a material uncertainty remains. If so, ask "
+                                "exactly one high-value, complaint-specific question that "
+                                "has not already been asked or answered. Do not use a fixed "
+                                "industry checklist, keyword-triggered question, or generic "
+                                "'tell me more' prompt. If the issue is already actionable, "
+                                "acknowledge the information professionally and invite "
+                                "summary review. Never invent facts or repeat questions. "
                                 "Do not mention internal AI processes."
                             ),
                             conversation_history=history,
