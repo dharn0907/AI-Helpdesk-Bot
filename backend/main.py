@@ -1606,6 +1606,32 @@ def _finish_ticket_creation(state, history, user_message, session_id, pending_ti
         )
     )
     if complete_complaint:
+        # Re-check the full complaint against this tenant's configured business
+        # scope immediately before ticket creation. Earlier checks may have
+        # seen only a vague opening message or incomplete details.
+        domain_result = _check_company_domain(
+            complete_complaint, history, state.get("company_id")
+        )
+        domain_decision = domain_result.get("decision", "UNCERTAIN")
+        print(
+            "FINAL TICKET DOMAIN VALIDATION:",
+            domain_decision,
+            domain_result.get("reason", ""),
+        )
+        if domain_decision == "OUT_OF_DOMAIN":
+            state.pop("pending_ticket", None)
+            state["issue_messages"] = []
+            state["last_customer_complaint"] = ""
+            return _save_and_return(
+                state,
+                history,
+                user_message,
+                _domain_rejection_message(),
+                ticket_created=False,
+                conversation_status="out_of_domain",
+                response_source="company_domain_validation",
+            )
+
         try:
             final_intent_result, final_intervention_result = _classify_issue(
                 complete_complaint
