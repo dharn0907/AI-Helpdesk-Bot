@@ -2944,43 +2944,11 @@ def chat(data: dict):
             state["customer_email"] = email
 
             if escalation_count >= 3:
-                issue = (
-                    pending_ticket.get("issue_summary")
-                    or pending_ticket.get("original_complaint")
-                    or ""
-                ).strip()
-
-                if not issue:
-                    issue = (
-                        "Customer repeatedly requested human support but did not provide specific issue details."
-                    )
-                    pending_ticket["original_complaint"] = issue
-                    pending_ticket["issue_summary"] = issue
-                else:
-                    existing_details = (
-                        pending_ticket.get("additional_details") or ""
-                    ).strip()
-                    handoff_note = (
-                        "Customer repeatedly requested human support and asked "
-                        "to be connected to an agent. Please follow up directly."
-                    )
-                    pending_ticket["additional_details"] = (
-                        existing_details + "\n\n" + handoff_note
-                        if existing_details else handoff_note
-                    )
-
+                # Repeated requests for a person do not bypass investigation
+                # or count as confirmation of the issue summary.
                 pending_ticket["human_support_requested"] = True
-                pending_ticket["summary_confirmed"] = True
-                pending_ticket["skip_duplicate_check"] = True
                 pending_ticket["intervention"] = "HUMAN_ONLY"
                 pending_ticket["intervention_confidence"] = 1.0
-                pending_ticket["intent"] = (
-                    pending_ticket.get("intent") or "general_enquiry"
-                )
-
-                return _finish_ticket_creation(
-                    state, history, user_message, session_id, pending_ticket
-                )
 
             # Keep the internal escalation threshold invisible to the customer.
             # Guide the conversation naturally toward the information the agent needs.
