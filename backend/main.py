@@ -4645,6 +4645,66 @@ def chat(data: dict):
     print("INTERVENTION:", intervention)
     print("INTERVENTION CONFIDENCE:", intervention_confidence)
     # ------------------------------------------------
+    # Reuse a company- and chatbot-approved resolution before opening a new ticket.
+    # This check must run BEFORE the human-required branch below; otherwise the
+    # complaint is sent straight into ticket intake and approved solutions are skipped.
+    try:
+        approved_match = retrieve_approved_solution(
+            issue_text,
+            intent,
+            company_id=state.get("company_id"),
+            chatbot_id=state.get("chatbot_id"),
+        )
+    except Exception as exc:
+        print(f"Approved solution retrieval failed: {exc}")
+        approved_match = None
+
+    if approved_match:
+        approved_context = (
+            "A support agent has previously approved the following resolution for a "
+            "similar complaint in this same company and chatbot.\n"
+            f"APPROVED RESOLUTION:\n{approved_match.get('solution', '')}\n\n"
+            "Use this resolution only to the extent it applies to the customer's "
+            "actual issue. Explain the relevant steps clearly and empathetically. "
+            "Do not claim that you performed any action. If the resolution does not "
+            "fully address the customer's situation, ask one focused follow-up "
+            "question. Do not start a new ticket merely because the classifier says "
+            "human support may be required; let the customer try the approved "
+            "guidance first. If the customer explicitly asks for a person or the "
+            "guidance is unsafe/inapplicable, continue with the normal ticket flow."
+        )
+        try:
+            approved_reply = generate_llm_response(
+                customer_message=issue_text,
+                intent=intent,
+                context=approved_context,
+                conversation_history=history,
+                company_id=state.get("company_id"),
+                knowledge_type="ticket",
+            )
+            if not approved_reply or not approved_reply.strip():
+                raise ValueError("Empty response for approved resolution.")
+        except Exception as exc:
+            print(f"Approved resolution response generation failed: {exc}")
+            approved_reply = (
+                "I found a support solution previously approved by our team that "
+                "may help with this issue. "
+                + str(approved_match.get("solution", "")).strip()
+            )
+
+        state["last_approved_solution_ticket_id"] = approved_match.get("ticket_id")
+        return _save_and_return(
+            state,
+            history,
+            user_message,
+            approved_reply,
+            ticket_created=False,
+            conversation_status="approved_solution_suggested",
+            response_source="agent_approved_resolution",
+            historical_match=True,
+            matched_ticket=approved_match,
+        )
+
     # STEP 8: PROFESSIONAL CONVERSATION FOR HUMAN-REQUIRED ISSUES
     # ------------------------------------------------
 
