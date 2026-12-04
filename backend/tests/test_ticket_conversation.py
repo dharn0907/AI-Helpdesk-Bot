@@ -1111,5 +1111,76 @@ class TicketConversationTests(unittest.TestCase):
         self.assertIn("Ice cream", result["reason"])
 
 
+
+    def test_wrong_item_complaint_gets_a_specific_first_followup(self):
+        question = main._first_investigation_question(
+            "I ordered a Model A laptop but got a Model B laptop."
+        )
+        self.assertIn("order confirmation", question.lower())
+        self.assertNotIn("briefly explain what happened", question.lower())
+
+    @patch("main.interpret_ticket_message")
+    def test_repeated_explanation_is_not_saved_as_new_investigation_detail(
+        self, mock_interpret
+    ):
+        mock_interpret.return_value = {
+            "action": "ADD_DETAIL",
+            "confidence": 0.96,
+            "relevant_details": "The customer already explained the issue.",
+            "issue_summary": "Customer ordered Model A but received Model B.",
+            "missing_information": ["What the order confirmation shows"],
+            "next_question": "",
+            "information_complete": False,
+            "needs_clarification": False,
+            "clarification_question": "",
+        }
+        pending = main.conversation_states[self.session_id]["pending_ticket"]
+        pending["original_complaint"] = (
+            "I ordered a Model A laptop but received a Model B laptop."
+        )
+        pending["issue_summary"] = pending["original_complaint"]
+
+        result = self.send_message("I told you already what happened.")
+
+        self.assertFalse(result["ticket_created"])
+        self.assertEqual(
+            result["conversation_status"], "collecting_additional_details"
+        )
+        self.assertEqual(pending["detail_messages"], [])
+        self.assertIn("don't need to repeat", result["reply"].lower())
+
+    @patch("main.interpret_ticket_message")
+    def test_im_done_cannot_complete_investigation_without_any_new_detail(
+        self, mock_interpret
+    ):
+        mock_interpret.return_value = {
+            "action": "COMPLETE",
+            "confidence": 0.99,
+            "relevant_details": "",
+            "issue_summary": "Customer ordered Model A but received Model B.",
+            "missing_information": [],
+            "next_question": "",
+            "information_complete": True,
+            "needs_clarification": False,
+            "clarification_question": "",
+        }
+        pending = main.conversation_states[self.session_id]["pending_ticket"]
+        pending["original_complaint"] = (
+            "I ordered a Model A laptop but received a Model B laptop."
+        )
+        pending["issue_summary"] = pending["original_complaint"]
+        pending["detail_messages"] = []
+        pending["additional_details"] = ""
+
+        result = self.send_message("I'm done.")
+
+        self.assertFalse(result["ticket_created"])
+        self.assertEqual(
+            result["conversation_status"], "collecting_additional_details"
+        )
+        self.assertEqual(pending["step"], "additional_details")
+        self.assertIn("order confirmation", result["reply"].lower())
+        self.assertNotIn("awaiting_summary_confirmation", result)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
