@@ -1587,8 +1587,45 @@ def _ask_for_ticket_field(state, history, user_message, pending_ticket, field):
 
 
 def _finish_ticket_creation(state, history, user_message, session_id, pending_ticket):
-    """Check for duplicates and create the ticket when appropriate."""
+    """Reclassify the complete validated complaint before creating a ticket."""
     email = pending_ticket.get("customer_email")
+
+    # The first message can be vague (for example, "I have a problem with
+    # my order"). Do not let that early prediction determine the final ticket
+    # category. Reclassify using the customer's complete complaint and answers.
+    classification_parts = [
+        pending_ticket.get("original_complaint", ""),
+        *(pending_ticket.get("detail_messages") or []),
+        pending_ticket.get("additional_details", ""),
+    ]
+    complete_complaint = "\n".join(
+        dict.fromkeys(
+            str(part).strip()
+            for part in classification_parts
+            if part and str(part).strip()
+        )
+    )
+    if complete_complaint:
+        try:
+            final_intent_result, final_intervention_result = _classify_issue(
+                complete_complaint
+            )
+            pending_ticket["intent"] = final_intent_result["intent"]
+            pending_ticket["intervention"] = final_intervention_result["intervention"]
+            pending_ticket["intervention_confidence"] = final_intervention_result["confidence"]
+            pending_ticket["final_intent_confidence"] = final_intent_result["confidence"]
+            print(
+                "FINAL TICKET CLASSIFICATION:",
+                pending_ticket["intent"],
+                "CONFIDENCE:",
+                pending_ticket["final_intent_confidence"],
+            )
+        except Exception as exc:
+            print(f"Final complaint classification failed: {exc}")
+            raise HTTPException(
+                status_code=503,
+                detail="Unable to classify the complete complaint. Please try again.",
+            )
     # Normal conversations must collect every required field. On a validated
     # inactivity timeout, create the complaint with available information and
     # explicitly mark missing contact details for agent follow-up.
