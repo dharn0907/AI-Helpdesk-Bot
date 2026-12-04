@@ -22,13 +22,13 @@ class TicketConversationTests(unittest.TestCase):
         )
         company = SimpleNamespace(
             id=202,
-            name="Test Company",
+            name="Nova",
             is_active=True,
         )
 
         configuration = SimpleNamespace(
             bot_name="Test Support Bot",
-            what_this_bot_helps_with="Account and login support",
+            what_this_bot_helps_with="Electronics products including laptops, smartphones, headphones and accessories.",
             about_business="Test business",
             how_to_respond="Provide helpful support.",
             when_to_handoff="Escalate unresolved issues.",
@@ -394,6 +394,7 @@ class TicketConversationTests(unittest.TestCase):
         pending["issue_summary"] = (
             "Customer cannot log in because an error appears after password entry."
         )
+        pending["summary_confirmed"] = True
 
         with patch("main._check_duplicate_ticket", return_value=None), \
              patch("main.create_support_ticket", return_value="TKT-TEST123") as mock_create:
@@ -429,6 +430,8 @@ class TicketConversationTests(unittest.TestCase):
 
     @patch("main.interpret_ticket_message")
     def test_complete_ticket_conversation_end_to_end(self, mock_interpret):
+
+        main.conversation_states[self.session_id]["pending_ticket"]["customer_email"] = "customer@example.com"
 
         mock_interpret.side_effect = [
             {
@@ -473,11 +476,7 @@ class TicketConversationTests(unittest.TestCase):
                 complete_result["awaiting_summary_confirmation"]
             )
 
-            summary_result = self.send_message("YES")
-
-            self.assertTrue(summary_result["awaiting_custom_field"])
-
-            ticket_result = self.send_message("customer@example.com")
+            ticket_result = self.send_message("YES")
 
         self.assertTrue(ticket_result["ticket_created"])
         self.assertEqual(ticket_result["ticket_id"], "TKT-E2E123")
@@ -740,15 +739,12 @@ class TicketConversationTests(unittest.TestCase):
 
         result = self.send_message("It affects all users.")
 
-        self.assertIn(
-            "When you are ready, I can present it for your review.",
-            result["reply"],
-        )
-        self.assertNotIn("I'm done", result["reply"])
+        self.assertTrue(result["awaiting_custom_field"])
+        self.assertIn("email address", result["reply"].lower())
         self.assertFalse(result["ticket_created"])
         self.assertEqual(
             result["conversation_status"],
-            "collecting_additional_details",
+            "collecting_ticket_information",
         )
 
 
@@ -935,7 +931,7 @@ class TicketConversationTests(unittest.TestCase):
                 "I ordered a product but received another",
             ],
         )
-        self.assertIn("which product is it", third["reply"].lower())
+        self.assertIn("which electronics product", third["reply"].lower())
         self.assertFalse(third["ticket_created"])
         self.assertNotIn("pending_ticket", state)
         self.assertIn(
@@ -1279,7 +1275,6 @@ class TicketConversationTests(unittest.TestCase):
         self.assertIn("what happens when you try to use", result["reply"].lower())
 
     @patch("main.interpret_ticket_message")
-    @patch("main.interpret_ticket_message")
     def test_model_identifier_alone_cannot_complete_damage_investigation(
         self, mock_interpret
     ):
@@ -1344,6 +1339,7 @@ class TicketConversationTests(unittest.TestCase):
         self.assertEqual(pending["step"], "additional_details")
         self.assertIn("accurate summary", result["reply"].lower())
 
+    @patch("main.interpret_ticket_message")
     def test_im_done_cannot_complete_investigation_without_any_new_detail(
         self, mock_interpret
     ):
