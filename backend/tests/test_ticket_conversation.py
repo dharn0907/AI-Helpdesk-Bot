@@ -1549,6 +1549,65 @@ class TicketConversationTests(unittest.TestCase):
         self.assertIn("delivered", second["reply"].lower())
         self.assertNotIn("awaiting_summary_confirmation", second)
 
+    @patch("main.interpret_ticket_message")
+    @patch("main._next_missing_ticket_field")
+    def test_order_field_is_requested_when_purchase_context_emerges_mid_investigation(
+        self, mock_next_field, mock_interpret
+    ):
+        pending = main.conversation_states[self.session_id]["pending_ticket"]
+        pending.update({
+            "original_complaint": "The product is broken.",
+            "issue_summary": "The product is broken.",
+            "additional_details": "",
+            "detail_messages": [],
+            "intent": "PRODUCT_ISSUE",
+            "customer_email": "customer@example.com",
+            "step": "additional_details",
+        })
+        main.conversation_states[self.session_id]["customer_email"] = "customer@example.com"
+        order_field = {
+            "key": "order_number",
+            "label": "Order Number",
+            "type": "text",
+            "required": True,
+            "prompt": "Could you please provide your order number?",
+        }
+        mock_next_field.return_value = order_field
+        mock_interpret.return_value = {
+            "action": "ADD_DETAIL",
+            "confidence": 0.96,
+            "relevant_details": "The laptop I ordered is broken into two pieces.",
+            "issue_summary": "The ordered laptop is broken into two pieces.",
+            "missing_information": ["order number"],
+            "next_question": "",
+            "information_complete": False,
+            "needs_clarification": False,
+            "clarification_question": "",
+        }
+
+        first = self.send_message(
+            "The laptop I ordered is broken into two pieces."
+        )
+        self.assertTrue(first["awaiting_custom_field"])
+        self.assertEqual(first["reply"], order_field["prompt"])
+        self.assertEqual(pending["intake_stage"], "investigation")
+
+        with patch(
+            "main._get_ticket_intake_fields",
+            return_value=[
+                {"key": "email", "type": "email", "required": True},
+                order_field,
+            ],
+        ):
+            second = self.send_message("ORD-123456")
+
+        self.assertFalse(second["ticket_created"])
+        self.assertEqual(
+            pending["custom_fields"]["order_number"], "ORD-123456"
+        )
+        self.assertIn("which parts", second["reply"].lower())
+        self.assertEqual(pending["step"], "additional_details")
+
     def test_invalid_investigation_json_preserves_customer_answer(self):
         from services import ticket_conversation_service as service
 
