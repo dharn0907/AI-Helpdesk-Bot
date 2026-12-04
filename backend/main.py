@@ -1056,6 +1056,22 @@ def _save_and_return(state, history, user_message, reply, **payload):
             })
         state["ticket_conversation_buffer"] = ticket_buffer
 
+    elif payload.get("response_source") == "agent_approved_resolution":
+        # Approved-solution conversations are useful customer interactions even
+        # when they do not result in a ticket; retain their transcript as well.
+        try:
+            save_conversation_exchange(
+                session_id=state.get("session_id"),
+                company_id=state.get("company_id"),
+                chatbot_id=state.get("chatbot_id"),
+                customer_id=state.get("customer_id"),
+                customer_email=state.get("customer_email"),
+                user_message=user_message,
+                bot_reply=reply,
+            )
+        except Exception as exc:
+            print(f"APPROVED SOLUTION CONVERSATION LOG ERROR: {exc}")
+
     elif payload.get("ticket_created") is True:
         if state.pop("_timeout_submission", False):
             ticket_buffer.append({
@@ -4659,7 +4675,7 @@ def chat(data: dict):
         print(f"Approved solution retrieval failed: {exc}")
         approved_match = None
 
-    if approved_match:
+    if approved_match and category != "HUMAN_SUPPORT_REQUEST":
         approved_context = (
             "A support agent has previously approved the following resolution for a "
             "similar complaint in this same company and chatbot.\n"
@@ -4693,6 +4709,9 @@ def chat(data: dict):
             )
 
         state["last_approved_solution_ticket_id"] = approved_match.get("ticket_id")
+        # This is an answer-first resolution, not an active ticket-intake step.
+        state.pop("pending_ticket", None)
+        state["issue_messages"] = []
         return _save_and_return(
             state,
             history,
