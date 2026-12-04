@@ -101,7 +101,18 @@ def _check_company_domain(issue_text, conversation_history=None, company_id=None
     )
 
 
-def _domain_rejection_message():
+def _domain_rejection_message(company_id=None):
+    """Explain the configured tenant scope without exposing another tenant's settings."""
+    config = _get_active_company_config(company_id)
+    company_name = (config or {}).get("company_name") or "This company"
+    scope = (config or {}).get("what_this_bot_helps_with") or ""
+    if scope:
+        return (
+            f"I'm sorry, but this request is outside {company_name}'s support scope. "
+            f"This chatbot is configured to help with: {scope}. "
+            "I can't create a support ticket for this request. "
+            "Please contact the relevant service provider for assistance."
+        )
     return (
         "I'm sorry, but this issue appears to be outside the services "
         "this company's chatbot is configured to support. I can't create "
@@ -1705,7 +1716,7 @@ def _finish_ticket_creation(state, history, user_message, session_id, pending_ti
                 state,
                 history,
                 user_message,
-                _domain_rejection_message(),
+                _domain_rejection_message(state.get("company_id")),
                 ticket_created=False,
                 conversation_status="out_of_domain",
                 response_source="company_domain_validation",
@@ -2567,7 +2578,7 @@ def chat(data: dict):
                 if domain_decision == "OUT_OF_DOMAIN":
                     state.pop("pending_ticket", None)
                     return _save_and_return(
-                        state, history, user_message, _domain_rejection_message(),
+                        state, history, user_message, _domain_rejection_message(state.get("company_id")),
                         ticket_created=False,
                         conversation_status="out_of_domain",
                         response_source="company_domain_validation",
@@ -2869,7 +2880,7 @@ def chat(data: dict):
         if domain_decision == "OUT_OF_DOMAIN":
             state.pop("pending_ticket", None)
             return _save_and_return(
-                state, history, user_message, _domain_rejection_message(),
+                state, history, user_message, _domain_rejection_message(state.get("company_id")),
                 ticket_created=False,
                 conversation_status="out_of_domain",
                 response_source="company_domain_validation",
@@ -2925,7 +2936,7 @@ def chat(data: dict):
                     pending_ticket["step"] = "additional_details"
                     return _save_and_return(
                         state, history, user_message,
-                        _domain_rejection_message() + "\n\nYour original issue is unchanged.",
+                        _domain_rejection_message(state.get("company_id")) + "\n\nYour original issue is unchanged.",
                         ticket_created=False,
                         conversation_status="new_issue_out_of_domain",
                     )
@@ -2993,7 +3004,7 @@ def chat(data: dict):
                 pending_ticket["step"] = "additional_details"
                 return _save_and_return(
                     state, history, user_message,
-                    _domain_rejection_message() + "\n\nYour original issue is unchanged.",
+                    _domain_rejection_message(state.get("company_id")) + "\n\nYour original issue is unchanged.",
                     ticket_created=False,
                     conversation_status="new_issue_out_of_domain",
                 )
@@ -3216,7 +3227,7 @@ def chat(data: dict):
                 state["issue_messages"] = []
                 state["last_customer_complaint"] = ""
                 return _save_and_return(
-                    state, history, user_message, _domain_rejection_message(),
+                    state, history, user_message, _domain_rejection_message(state.get("company_id")),
                     ticket_created=False,
                     conversation_status="out_of_domain",
                     response_source="company_domain_validation",
@@ -3705,7 +3716,7 @@ def chat(data: dict):
                         state["last_customer_complaint"] = ""
                         return _save_and_return(
                             state, history, user_message,
-                            _domain_rejection_message(),
+                            _domain_rejection_message(state.get("company_id")),
                             ticket_created=False,
                             conversation_status="out_of_domain",
                             response_source="company_domain_validation",
@@ -4348,7 +4359,7 @@ def chat(data: dict):
                 state["issue_messages"] = []
                 state["last_customer_complaint"] = ""
                 reply = (
-                    _domain_rejection_message()
+                    _domain_rejection_message(state.get("company_id"))
                     if decision == "OUT_OF_DOMAIN"
                     else
                     "I couldn't verify how this issue relates to our services. "
@@ -4732,7 +4743,7 @@ def chat(data: dict):
             state["issue_messages"] = []
             state.pop("domain_validated_complaint", None)
             return _save_and_return(
-                state, history, user_message, _domain_rejection_message(),
+                state, history, user_message, _domain_rejection_message(state.get("company_id")),
                 ticket_created=False,
                 conversation_status="out_of_domain",
                 response_source="company_domain_validation",
@@ -5025,7 +5036,7 @@ def chat(data: dict):
             state.pop("pending_ticket", None)
             state.pop("human_support_issue_pending", None)
             return _save_and_return(
-                state, history, user_message, _domain_rejection_message(),
+                state, history, user_message, _domain_rejection_message(state.get("company_id")),
                 ticket_created=False,
                 conversation_status="out_of_domain",
                 response_source="company_domain_validation",
@@ -5204,7 +5215,7 @@ def chat(data: dict):
             if domain_decision == "OUT_OF_DOMAIN":
                 state["issue_messages"] = []
                 state.pop("awaiting_issue_details", None)
-                reply = _domain_rejection_message()
+                reply = _domain_rejection_message(state.get("company_id"))
                 status = "out_of_domain"
             else:
                 # A fresh, vague complaint must get a neutral clarification.
@@ -5284,7 +5295,7 @@ def chat(data: dict):
             state.pop("pending_ticket", None)
 
             reply = (
-                _domain_rejection_message()
+                _domain_rejection_message(state.get("company_id"))
                 if domain_decision == "OUT_OF_DOMAIN"
                 else "I couldn't confirm that this issue relates to the company's services. "
                      "Please explain how it connects to the company's website, products, "
