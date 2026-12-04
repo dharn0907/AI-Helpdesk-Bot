@@ -1517,7 +1517,7 @@ def _ticket_additional_details_for_storage(pending_ticket, company_id=None):
     return "\n\n".join(sections)
 
 
-def _get_ticket_intake_fields(company_id, intent):
+def _get_ticket_intake_fields(company_id, intent, complaint=""):
     db = SessionLocal()
     try:
         row = db.query(TicketIntakeConfiguration).filter(TicketIntakeConfiguration.company_id == company_id).first()
@@ -1548,7 +1548,8 @@ def _get_ticket_intake_fields(company_id, intent):
             "order cancellation": {"cancellation", "cancel order", "order cancellation"},
             "general enquiry": {"general enquiry", "general question"},
         }
-        for category in config.get("categories") or []:
+        categories = config.get("categories") or []
+        for category in categories:
             key = str(category.get("key") or "").lower()
             label = re.sub(r"[^a-z0-9]+", " ", str(category.get("label") or "").lower()).strip()
             alias_match = label in category_aliases.get(normalized_category, set())
@@ -1561,6 +1562,42 @@ def _get_ticket_intake_fields(company_id, intent):
                         if "email address" in str(field.get("prompt") or "").lower():
                             field["prompt"] = "What phone number can our support team use to contact you?"
                 fields.extend(category_fields)
+                break
+
+        # Order identifiers configured under Delivery / Shipping also apply
+        # to a purchased product that arrived damaged or incorrect.
+        complaint_text = str(complaint or "").lower()
+        purchase_context = bool(re.search(
+            r"\b(order|ordered|purchase|purchased|bought|received|delivered|package|shipment|shipping)\b",
+            complaint_text,
+        ))
+        if purchase_context:
+            existing_order_keys = {
+                str(field.get("key") or "").lower() for field in fields
+            }
+            for category in categories:
+                category_label = re.sub(
+                    r"[^a-z0-9]+", " ",
+                    str(category.get("label") or "").lower()
+                ).strip()
+                category_key = str(category.get("key") or "").lower()
+                if not (
+                    category_label == "delivery shipping"
+                    or category_key in {"delivery_issue", "delivery_shipping"}
+                ):
+                    continue
+                for configured_field in category.get("fields") or []:
+                    field_key = str(configured_field.get("key") or "").lower()
+                    field_label = str(configured_field.get("label") or "").lower()
+                    is_order_identifier = (
+                        field_key in {"order_id", "order_number", "order_reference"}
+                        or "order number" in field_label
+                        or "order id" in field_label
+                        or "order reference" in field_label
+                    )
+                    if is_order_identifier and field_key not in existing_order_keys:
+                        fields.append(dict(configured_field))
+                        existing_order_keys.add(field_key)
                 break
         # An order reference is essential for delivery investigations. Add
         # it only to delivery-related tickets when the company has not already
@@ -1633,14 +1670,14 @@ def _next_missing_global_ticket_field(pending_ticket, company_id):
 def _ticket_email_required(company_id, intent):
     return any(
         (field.get("key") == "email" or field.get("type") == "email") and field.get("required", False)
-        for field in _get_ticket_intake_fields(company_id, intent)
+        for field in _get_ticket_intake_fields(company_id, intent, pending_ticket.get("original_complaint", ""))
     )
 
 
 def _next_missing_ticket_field(pending_ticket, company_id, include_optional=False):
     values = pending_ticket.setdefault("custom_fields", {})
     skipped = set(pending_ticket.get("skipped_intake_fields") or [])
-    for field in _get_ticket_intake_fields(company_id, pending_ticket.get("intent")):
+    for field in _get_ticket_intake_fields(company_id, pending_ticket.get("intent"), pending_ticket.get("original_complaint", "")):
         key = field.get("key")
         if key in skipped:
             continue
@@ -1655,14 +1692,14 @@ def _next_missing_ticket_field(pending_ticket, company_id, include_optional=Fals
 def _ticket_custom_fields_for_storage(pending_ticket, company_id):
     values = pending_ticket.get("custom_fields") or {}
     labels = {}
-    for field in _get_ticket_intake_fields(company_id, pending_ticket.get("intent")):
+    for field in _get_ticket_intake_fields(company_id, pending_ticket.get("intent"), pending_ticket.get("original_complaint", "")):
         key = field.get("key")
         if key in values and key != "email" and field.get("type") != "email":
             labels[field.get("label") or key] = values[key]
     # Retain any values from older or removed field definitions.
     for key, value in values.items():
         if key not in {
-            field.get("key") for field in _get_ticket_intake_fields(company_id, pending_ticket.get("intent"))
+            field.get("key") for field in _get_ticket_intake_fields(company_id, pending_ticket.get("intent"), pending_ticket.get("original_complaint", ""))
         }:
             labels[key] = value
     return labels
@@ -2463,7 +2500,7 @@ def chat(data: dict):
 
     if pending_ticket and current_step == "collecting_custom_fields":
         field_key = pending_ticket.get("current_intake_field")
-        field = next((item for item in _get_ticket_intake_fields(state.get("company_id"), pending_ticket.get("intent")) if item.get("key") == field_key), None)
+        field = next((item for item in _get_ticket_intake_fields(state.get("company_id"), pending_ticket.get("intent"), pending_ticket.get("original_complaint", "")) if item.get("key") == field_key), None)
         if not field:
             pending_ticket.pop("current_intake_field", None)
             pending_ticket["step"] = "additional_details"
@@ -3758,6 +3795,55 @@ def chat(data: dict):
                     )
                     pending_ticket["missing_information"] = missing_information
                     interpretation["next_question"] = next_question
+
+                # A severe physical-damage complaint needs enough concrete
+                # facts to be actionable. A bare "it is damaged" answer must
+                # not trigger a premature summary.
+                full_damage_context = " ".join([
+                    str(pending_ticket.get("original_complaint") or ""),
+                    str(pending_ticket.get("additional_details") or ""),
+                ]).lower()
+                severe_breakage = bool(re.search(
+                    r"broken\s+into\s+(?:two|2)|broken\s+in\s+half|"
+                    r"split\s+into\s+(?:two|2)\s+pieces|snapped\s+in\s+two",
+                    full_damage_context,
+                ))
+                if severe_breakage:
+                    details_text = str(pending_ticket.get("additional_details") or "")
+                    has_component_detail = bool(re.search(
+                        r"\b(screen|display|hinge|casing|body|keyboard|lid|base|"
+                        r"frame|left|right|top|bottom|separated|detached|pieces?)\b",
+                        details_text, re.IGNORECASE,
+                    ))
+                    has_power_or_usability_detail = bool(re.search(
+                        r"\b(power|turn on|switch on|boot|start|usable|working|"
+                        r"not working|cannot use|can't use|won't turn)\b",
+                        details_text, re.IGNORECASE,
+                    ))
+                    has_delivery_condition = bool(re.search(
+                        r"\b(arrived|received|delivered|package|packaging|"
+                        r"when it came|on arrival|before delivery|after delivery)\b",
+                        details_text, re.IGNORECASE,
+                    ))
+                    if not (has_component_detail and has_power_or_usability_detail):
+                        pending_ticket["information_complete"] = False
+                        missing_information = [
+                            "which components are physically separated and whether the laptop is usable"
+                        ]
+                        interpretation["next_question"] = (
+                            "I understand it is badly damaged. Which parts of the "
+                            "laptop have separated, and can it still power on?"
+                        )
+                    elif not has_delivery_condition:
+                        pending_ticket["information_complete"] = False
+                        missing_information = [
+                            "whether the damage was present when the laptop was delivered"
+                        ]
+                        interpretation["next_question"] = (
+                            "Was the laptop already in this condition when it was "
+                            "delivered, or did the damage happen after you received it?"
+                        )
+                    pending_ticket["missing_information"] = missing_information
 
                 # Prefer a new follow-up question that has not been asked before.
                 asked_questions = pending_ticket.setdefault("asked_questions", [])
