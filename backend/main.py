@@ -2597,7 +2597,8 @@ def chat(data: dict):
             pending_ticket["step"] = "human_support_issue_details"
             return _save_and_return(
                 state, history, user_message,
-                "Thanks. What happened with the product, order, or service?",
+                "What issue are you experiencing with the product, order, or service? "
+                "Please describe what you noticed and when it started.",
                 ticket_created=False,
                 awaiting_issue_details=True,
                 conversation_status="collecting_support_issue",
