@@ -95,6 +95,17 @@ class TicketConversationTests(unittest.TestCase):
             },
         )
         self.gemini_patcher.start()
+
+        # Domain validation is isolated from live Gemini calls in workflow
+        # tests; individual domain regression tests override this mock.
+        self.domain_patcher = patch(
+            "main._check_company_domain",
+            return_value={
+                "decision": "IN_DOMAIN",
+                "reason": "Mocked in-domain company scope for this test.",
+            },
+        )
+        self.domain_patcher.start()
         main.conversation_states.pop(self.session_id, None)
 
         main.conversation_states[self.session_id] = {
@@ -121,6 +132,7 @@ class TicketConversationTests(unittest.TestCase):
         main.conversation_states.pop(
             f"{self.bot_public_id}:{self.session_id}", None
         )
+        self.domain_patcher.stop()
         self.gemini_patcher.stop()
         self.logging_patcher.stop()
         self.db_patcher.stop()
