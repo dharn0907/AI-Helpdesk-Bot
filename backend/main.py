@@ -4318,51 +4318,35 @@ def chat(data: dict):
         category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE"}
         and (
             normalized_issue_message in generic_issue_statements
+            or normalized_issue_message in {
+                "i have some problems",
+                "i have problems",
+                "i have a few problems",
+                "i am having problems",
+                "i am having some problems",
+                "i have trouble",
+            }
             or topic_only_statement
         )
     ):
-        # A vague but explicit issue statement starts ticket intake.
-        # Collect configured global contact fields first; do not run
-        # company-domain validation until the customer describes the issue.
-        existing_pending = state.get("pending_ticket") or {}
-        pending_ticket = {
-            **existing_pending,
-            "customer_email": (
-                existing_pending.get("customer_email")
-                or state.get("customer_email")
-            ),
-            "original_complaint": existing_pending.get("original_complaint") or "",
-            "issue_summary": existing_pending.get("issue_summary") or "",
-            "additional_details": existing_pending.get("additional_details", ""),
-            "detail_messages": existing_pending.get("detail_messages", []),
-            "asked_questions": existing_pending.get("asked_questions", []),
-            "intent": existing_pending.get("intent") or "general_enquiry",
-            "intervention": existing_pending.get("intervention") or "AI_ASSISTED_HUMAN_REQUIRED",
-            "intervention_confidence": existing_pending.get("intervention_confidence") or 0.75,
-            "custom_fields": existing_pending.get("custom_fields", {}),
-            "step": "collecting_custom_fields",
-            "intake_stage": "initial_contact",
-        }
-        state["pending_ticket"] = pending_ticket
-        first_global_field = _next_missing_global_ticket_field(
-            pending_ticket, state.get("company_id")
-        )
-        print("VAGUE COMPLAINT: starting required-field-first intake")
-        if first_global_field:
-            return _ask_for_ticket_field(
-                state, history, user_message, pending_ticket, first_global_field
-            )
-
-        pending_ticket["step"] = "human_support_issue_details"
+        # A vague opening is not yet a validated complaint. Keep it in
+        # conversational clarification: do not ask for contact details,
+        # create pending-ticket state, or run domain validation yet.
+        state.setdefault("issue_messages", [])
+        if user_message.strip() and user_message.strip() not in state["issue_messages"]:
+            state["issue_messages"].append(user_message.strip())
+        state["issue_messages"] = state["issue_messages"][-8:]
+        print("VAGUE SUPPORT OPENING: asking for the actual problem before intake")
         return _save_and_return(
             state, history, user_message,
-            "I can help with that. What happened?",
+            "Of course. What happened? Please describe the problem you're experiencing with the product, order, or service, and I'll check how I can help.",
             ticket_created=False,
             awaiting_issue_details=True,
-            conversation_status="collecting_support_issue",
-            response_source="ticket_information_collection",
+            conversation_status="clarifying_support_issue",
+            response_source="vague_issue_clarification",
         )
-            # ------------------------------------------------
+
+    # ------------------------------------------------
 
     # ------------------------------------------------
     # HUMAN SUPPORT REQUEST
