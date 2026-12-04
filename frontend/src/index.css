@@ -662,3 +662,49 @@ main.company-admin-content [id^="workspace-"] { scroll-margin-top:88px; }
   .bot-library-layout { grid-template-columns:1fr; }
   .bot-library-aside { min-height:0; }
 }
+
+
+/* Authenticated company selector bar */
+.company-shell-header {
+  min-height:64px !important;
+  padding:10px clamp(16px,3vw,34px) !important;
+  color:#52627a !important;
+  background:rgba(255,255,255,.96) !important;
+  border-bottom:1px solid #e9edf4;
+  box-shadow:0 2px 12px rgba(50,70,105,.025);
+  font-family:Inter,"Segoe UI",Arial,sans-serif !important;
+}
+.company-shell-header > div:first-child { color:#53699e !important; font-size:12px; letter-spacing:1.4px; }
+.company-shell-header > div:last-child { gap:10px !important; }
+.company-shell-header span { color:#8794a8 !important; font-size:11px !important; }
+.company-shell-header select {
+  min-height:37px;
+  padding:8px 30px 8px 11px !important;
+  border:1px solid #e4eaf2 !important;
+  border-radius:9px !important;
+  color:#46566e !important;
+  background:#fbfcff !important;
+  font-size:11px !important;
+}
+.company-shell-header button {
+  min-height:36px;
+  padding:8px 12px !important;
+  border:1px solid #e5eaf2 !important;
+  border-radius:9px !important;
+  color:#64738b !important;
+  background:#fff !important;
+  font-size:11px !important;
+}
+.company-shell-header button:hover { background:#f6f8fd !important; border-color:#cfd9ea !important; }
+.company-shell-header button:first-of-type {
+  color:#fff !important;
+  border-color:transparent !important;
+  background:linear-gradient(110deg,#8196ce,#9189c9) !important;
+}
+.company-admin-shell > div:not(.company-shell-header) {
+  background:#f7f9fd !important;
+}
+@media(max-width:620px) {
+  .company-shell-header { align-items:flex-start !important; }
+  .company-shell-header > div:last-child { justify-content:flex-end; }
+}
