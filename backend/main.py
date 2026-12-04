@@ -4436,6 +4436,19 @@ def chat(data: dict):
             "human_support_requested": True,
         }
 
+        # Understand and validate the actual issue before collecting PII.
+        # A generic request for help must never trigger email validation.
+        if not complaint:
+            pending_ticket["step"] = "human_support_issue_details"
+            state["pending_ticket"] = pending_ticket
+            return _save_and_return(
+                state, history, user_message,
+                "Of course. What exactly happened with the product, order, or service?",
+                ticket_created=False,
+                awaiting_issue_details=True,
+                conversation_status="collecting_support_issue",
+            )
+
         if _ticket_email_required(state.get("company_id"), pending_ticket.get("intent")) and (not email or not valid_email(email)):
             pending_ticket["step"] = "customer_email"
             state["pending_ticket"] = pending_ticket
@@ -4449,17 +4462,6 @@ def chat(data: dict):
 
         pending_ticket["customer_email"] = email
         state["customer_email"] = email
-
-        if not complaint:
-            pending_ticket["step"] = "human_support_issue_details"
-            state["pending_ticket"] = pending_ticket
-            return _save_and_return(
-                state, history, user_message,
-                "Thank you. Now please describe the actual problem you're experiencing. I'll use that information to prepare an accurate request for the human support team.",
-                ticket_created=False,
-                awaiting_issue_details=True,
-                conversation_status="collecting_support_issue",
-            )
 
         domain_result = _check_company_domain(
             complaint, history, state.get("company_id")
