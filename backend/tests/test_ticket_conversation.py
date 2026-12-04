@@ -860,6 +860,108 @@ class TicketConversationTests(unittest.TestCase):
         mock_domain.assert_called_once()
         mock_interpret.assert_called_once()
 
+    def test_vague_help_is_clarified_even_when_classifier_says_product_enquiry(self):
+        state = main.conversation_states[self.session_id]
+        state.pop("pending_ticket", None)
+        state["issue_messages"] = []
+        main.classify_conversation_turn.return_value = {
+            "category": "PRODUCT_ENQUIRY",
+            "safety_concern": False,
+            "safety_type": "",
+        }
+
+        result = self.send_message("I need help")
+
+        self.assertEqual(
+            result["conversation_status"], "clarifying_support_issue"
+        )
+        self.assertTrue(state.get("awaiting_issue_details"))
+        self.assertFalse(result["ticket_created"])
+        self.assertNotIn("pending_ticket", state)
+        self.assertIn("what happened", result["reply"].lower())
+
+    @patch("main._check_company_domain")
+    def test_uncertain_domain_clarification_preserves_all_customer_turns(
+        self, mock_domain
+    ):
+        state = main.conversation_states[self.session_id]
+        state.pop("pending_ticket", None)
+        state["issue_messages"] = []
+        main.classify_conversation_turn.return_value = {
+            "category": "PRODUCT_ENQUIRY",
+            "safety_concern": False,
+            "safety_type": "",
+        }
+        mock_domain.return_value = {
+            "decision": "UNCERTAIN",
+            "reason": "The exact ordered and received products are unknown.",
+        }
+
+        first = self.send_message("I need help")
+        second = self.send_message("I have some problems \\")
+        third = self.send_message(
+            "I ordered a product but received another"
+        )
+
+        self.assertEqual(first["conversation_status"], "clarifying_support_issue")
+        self.assertEqual(second["conversation_status"], "clarifying_support_issue")
+        self.assertEqual(
+            third["conversation_status"], "domain_clarification_required"
+        )
+        self.assertTrue(state.get("awaiting_issue_details"))
+        self.assertEqual(
+            state["issue_messages"],
+            [
+                "I need help",
+                "I have some problems \\",
+                "I ordered a product but received another",
+            ],
+        )
+        self.assertIn("which product did you order", third["reply"].lower())
+        self.assertFalse(third["ticket_created"])
+        self.assertNotIn("pending_ticket", state)
+        self.assertIn(
+            "I need help I have some problems \\ I ordered a product but received another",
+            mock_domain.call_args.args[0],
+        )
+
+    @patch("main._check_company_domain")
+    def test_out_of_domain_clarification_clears_pending_intake_without_contact(
+        self, mock_domain
+    ):
+        state = main.conversation_states[self.session_id]
+        state.pop("pending_ticket", None)
+        state["issue_messages"] = []
+        main.classify_conversation_turn.return_value = {
+            "category": "PRODUCT_ENQUIRY",
+            "safety_concern": False,
+            "safety_type": "",
+        }
+        mock_domain.side_effect = [
+            {
+                "decision": "UNCERTAIN",
+                "reason": "The product is not identified.",
+            },
+            {
+                "decision": "OUT_OF_DOMAIN",
+                "reason": "Ice cream is outside Nova's electronics scope.",
+            },
+        ]
+
+        self.send_message("I need help")
+        self.send_message("I ordered a product but received another")
+        result = self.send_message(
+            "I ordered vanilla ice cream and received chocolate ice cream"
+        )
+
+        self.assertEqual(result["conversation_status"], "out_of_domain")
+        self.assertFalse(result["ticket_created"])
+        self.assertFalse(result.get("awaiting_email", False))
+        self.assertFalse(state.get("awaiting_issue_details", False))
+        self.assertEqual(state.get("issue_messages"), [])
+        self.assertNotIn("pending_ticket", state)
+        self.assertIn("electronics", result["reply"].lower())
+
     @patch("main._check_company_domain")
     def test_new_vague_wrong_item_complaint_does_not_collect_contact_details(
         self, mock_domain
