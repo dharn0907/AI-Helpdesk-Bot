@@ -709,5 +709,35 @@ class TicketConversationTests(unittest.TestCase):
             "When did you first notice the service stopping?",
         )
 
+
+    @patch("main.interpret_ticket_message")
+    def test_sufficient_information_uses_professional_summary_invitation(self, mock_interpret):
+        mock_interpret.return_value = {
+            "action": "ADD_DETAIL",
+            "confidence": 0.98,
+            "relevant_details": "The outage affects all users.",
+            "issue_summary": (
+                "The service is unavailable to all users since this morning."
+            ),
+            "missing_information": [],
+            "next_question": "",
+            "information_complete": True,
+            "needs_clarification": False,
+            "clarification_question": "",
+        }
+
+        result = self.send_message("It affects all users.")
+
+        self.assertIn(
+            "When you are ready, I can present it for your review.",
+            result["reply"],
+        )
+        self.assertNotIn("I'm done", result["reply"])
+        self.assertFalse(result["ticket_created"])
+        self.assertEqual(
+            result["conversation_status"],
+            "collecting_additional_details",
+        )
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
