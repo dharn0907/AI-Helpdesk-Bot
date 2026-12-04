@@ -1199,3 +1199,97 @@ My account profile is showing outdated information.,account_issue
 My bank account was debited but payment is unsuccessful.,payment_issue
 "Hi, i need to stop the subscription renewal",cancellation_request
 The payment did not go through when I tried to place my order,payment_issue
+
+"I paid for the complete order, but the courier delivered a sealed parcel with nothing inside.",delivery_issue
+"The order was charged to my card, but the package that arrived contained no item at all.",delivery_issue
+"My payment went through successfully; the delivery box was empty when I opened it.",delivery_issue
+"I have already paid the invoice, but the shipment reached me without the product.",delivery_issue
+"The courier marked the order delivered, but the parcel I received was completely empty.",delivery_issue
+"I paid online before dispatch, yet the delivered package contained only packing material.",delivery_issue
+"The box was delivered and the order was paid for, but the actual item was missing from the parcel.",delivery_issue
+"My bank confirms the payment, but the shipment arrived with no goods inside.",delivery_issue
+"The delivery was completed according to tracking, although the package contained nothing I ordered.",delivery_issue
+"I received an empty parcel even though the full order amount had been paid.",delivery_issue
+"The package arrived sealed but had no product inside; the payment had already been collected.",delivery_issue
+"The driver handed over a box with no contents, although checkout and payment were successful.",delivery_issue
+"My order was paid in advance, but the delivered consignment was empty.",delivery_issue
+"The shipment reached my address, but none of the purchased items were in the package.",delivery_issue
+"I paid the seller and received the parcel, but the box had no merchandise inside.",delivery_issue
+"The delivery contains no item despite the order being paid and marked fulfilled.",delivery_issue
+"The package was delivered with all the outer wrapping intact but the contents were missing.",delivery_issue
+"I received only an empty carton for an order that I had paid for.",delivery_issue
+"The parcel arrived without any of the products listed in my confirmed order.",delivery_issue
+"Payment is not the problem; the problem is that the delivered package had no contents.",delivery_issue
+"The laptop arrived in the delivery box, but its screen is shattered and the device will not start.",product_issue
+"I paid for the phone and received it, but the handset is physically cracked.",product_issue
+"The courier delivered the correct laptop, but it is broken and unusable straight out of the box.",product_issue
+"My order was delivered and complete, but the product itself is damaged.",product_issue
+"The package contained the laptop I ordered, but the hinge is snapped.",product_issue
+"I received the item I purchased, although it arrived damaged and cannot be used.",product_issue
+"The box was not empty; the product inside was broken when I unpacked it.",product_issue
+"I paid successfully and received the product, but it has a serious manufacturing fault.",product_issue
+"The delivery was on time, but the laptop inside has a damaged display.",product_issue
+"My parcel contained the correct product, but the device does not power on.",product_issue
+"The phone was delivered to me, but its camera is defective.",product_issue
+"The shipment arrived with all items present, but one device is physically damaged.",product_issue
+"I received my paid order, but the product overheats during normal use.",product_issue
+"The product was not missing from the parcel; it arrived cracked and unusable.",product_issue
+"My laptop was delivered, but several keys are broken and do not respond.",product_issue
+"The parcel was delivered correctly, but the appliance inside does not function.",product_issue
+"I have the product and the order is complete, but it arrived with a broken casing.",product_issue
+"The item reached me, but it is faulty and keeps shutting down.",product_issue
+"The correct product was in the box, but it was damaged during transit.",product_issue
+"I received the purchased device, but it has a defect that prevents normal operation.",product_issue
+"I attempted to pay for my order, but the bank declined the transaction and no order was placed.",payment_issue
+"The checkout charged my card twice for one order.",payment_issue
+"My account was debited, but the payment page still shows the transaction as failed and the order was not confirmed.",payment_issue
+"I cannot complete checkout because every payment method returns an error.",payment_issue
+"The payment gateway timed out before confirming my purchase.",payment_issue
+"The order was not submitted because my UPI payment remains pending.",payment_issue
+"I was charged twice even though I placed only one order.",payment_issue
+"The payment amount taken from my account is higher than the checkout total.",payment_issue
+"My card was declined at checkout, so the purchase could not be completed.",payment_issue
+"The transaction failed after the bank deducted the amount, and the merchant has no confirmed order.",payment_issue
+"I paid through UPI but the payment status remains pending and checkout is incomplete.",payment_issue
+"The website asks me to pay again because it has not registered my successful transaction.",payment_issue
+"My card payment is showing as reversed, but the transaction status is still unresolved.",payment_issue
+"The payment receipt shows a different amount from the amount I authorized.",payment_issue
+"I am reporting an unauthorized charge on my account, not a delivery problem.",payment_issue
+"The checkout page accepted my details but returned a payment processing error.",payment_issue
+"The money was deducted but the order confirmation was never generated.",payment_issue
+"My wallet balance was reduced during checkout, but the payment failed.",payment_issue
+"I need help correcting a duplicate charge for the same purchase.",payment_issue
+"The transaction is unsuccessful even though I have sufficient funds.",payment_issue
+"I ordered a Lenovo laptop but the package contained an HP laptop.",delivery_issue
+"The item delivered is a different model from the one shown on my order confirmation.",delivery_issue
+"I ordered a blue shirt but received a red shirt.",delivery_issue
+"My parcel contains someone else's order instead of the product I purchased.",delivery_issue
+"I ordered two products but the package contains a different item.",delivery_issue
+"The courier delivered the wrong size even though my order confirmation shows the correct size.",delivery_issue
+"I received a different phone model from the one I paid for.",delivery_issue
+"The package arrived, but the product inside is not the item I selected at checkout.",delivery_issue
+"I ordered a vegetarian meal but the delivered order was a non-vegetarian meal.",delivery_issue
+"The shipment contains the wrong brand and model compared with my confirmed order.",delivery_issue
+"My order was delivered to me, but it contains a completely different product.",delivery_issue
+"The parcel has the wrong colour and variant from the order I placed.",delivery_issue
+"I paid for the correct item but the seller shipped a different item.",delivery_issue
+"One product in my delivery was substituted with an item I never ordered.",delivery_issue
+"The delivered package has the wrong quantity of items compared with my order.",delivery_issue
+"I received a different size of shoes from the size on my order.",delivery_issue
+"The package was delivered, but the contents do not match my purchase.",delivery_issue
+"The order is marked delivered, but the item inside is not what I ordered.",delivery_issue
+"I received the exact laptop model I ordered, but its screen is cracked.",product_issue
+"The correct flavour and product arrived, but the container was damaged and leaking.",product_issue
+"My delivered phone is the right model, but it does not switch on.",product_issue
+"The correct item was delivered, but it has a manufacturing defect.",product_issue
+"I received the laptop I selected, but its keyboard is faulty.",product_issue
+"The product matches my order, but it arrived physically broken.",product_issue
+"The correct appliance was delivered, but its motor does not work.",product_issue
+"I got the correct shirt, but it has a torn seam and stains.",product_issue
+"The delivered device is the correct model, but the battery will not charge.",product_issue
+"The right product arrived, but it is defective and unusable.",product_issue
+"I was charged for two orders although I placed only one order.",payment_issue
+"The checkout charged me but did not create an order confirmation.",payment_issue
+"My payment failed and the order was never placed.",payment_issue
+"The amount deducted from my account is higher than the displayed order total.",payment_issue
+"I cannot complete payment because the payment gateway keeps declining the transaction.",payment_issue

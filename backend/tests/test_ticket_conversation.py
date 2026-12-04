@@ -49,6 +49,12 @@ class TicketConversationTests(unittest.TestCase):
         knowledge_query = MagicMock()
         knowledge_query.filter.return_value.all.return_value = []
 
+        # The chat endpoint checks for and restores persisted ticket state.
+        # These unit tests exercise the in-memory workflow, so no saved row
+        # should be returned by either PendingTicketConversation lookup.
+        pending_ticket_query = MagicMock()
+        pending_ticket_query.filter.return_value.first.return_value = None
+
         def fake_query(model):
             model_name = model.__name__
 
@@ -60,6 +66,12 @@ class TicketConversationTests(unittest.TestCase):
                 return config_query
             if model_name == "KnowledgeBaseRecord":
                 return knowledge_query
+            if model_name == "PendingTicketConversation":
+                return pending_ticket_query
+            if model_name == "TicketIntakeConfiguration":
+                intake_query = MagicMock()
+                intake_query.filter.return_value.first.return_value = None
+                return intake_query
 
             raise AssertionError(
                 f"Unexpected database model in test: {model_name}"
@@ -228,7 +240,7 @@ class TicketConversationTests(unittest.TestCase):
         self.assertFalse(result["ticket_created"])
         self.assertEqual(result["conversation_status"], "ticket_cancelled")
 
-    @patch("services.ticket_conversation_service.llm")
+    @patch("services.ticket_conversation_service.conversation_llm")
     def test_pause_does_not_modify_issue_summary(self, mock_llm):
         from services.ticket_conversation_service import (
             interpret_ticket_message,
@@ -258,7 +270,7 @@ class TicketConversationTests(unittest.TestCase):
         self.assertEqual(result["relevant_details"], "")
         self.assertEqual(pending["issue_summary"], original_summary)
 
-    @patch("services.ticket_conversation_service.llm")
+    @patch("services.ticket_conversation_service.conversation_llm")
     def test_cancel_does_not_modify_issue_summary(self, mock_llm):
         from services.ticket_conversation_service import (
             interpret_ticket_message,
@@ -288,14 +300,14 @@ class TicketConversationTests(unittest.TestCase):
         self.assertEqual(result["relevant_details"], "")
         self.assertEqual(pending["issue_summary"], original_summary)
 
-    def test_summary_yes_moves_to_email_collection(self):
+    def test_summary_yes_moves_to_configured_contact_collection(self):
         pending = main.conversation_states[self.session_id]["pending_ticket"]
         pending["step"] = "awaiting_summary_confirmation"
 
         result = self.send_message("YES")
 
-        self.assertEqual(pending["step"], "customer_email")
-        self.assertTrue(result["awaiting_email"])
+        self.assertEqual(pending["step"], "collecting_custom_fields")
+        self.assertTrue(result["awaiting_custom_field"])
         self.assertFalse(result["ticket_created"])
 
     def test_summary_no_returns_to_detail_collection(self):
@@ -336,19 +348,34 @@ class TicketConversationTests(unittest.TestCase):
             "collecting_additional_details",
         )
 
+    def test_email_validation_rejects_malformed_addresses(self):
+        for value in ("dhar.com", "name@", "a..b@example.com", "name@example", "name@-bad.com"):
+            with self.subTest(value=value):
+                self.assertFalse(main.valid_email(value))
+
+    def test_email_validation_accepts_normal_address(self):
+        self.assertTrue(main.valid_email("dhar@gmail.com"))
+
+    def test_phone_validation_requires_valid_international_number(self):
+        self.assertTrue(main.valid_phone("+919876543210"))
+        self.assertFalse(main.valid_phone("1234567"))
+        self.assertFalse(main.valid_phone("+910000000000"))
+
     def test_invalid_email_is_rejected(self):
         pending = main.conversation_states[self.session_id]["pending_ticket"]
-        pending["step"] = "customer_email"
+        pending["step"] = "collecting_custom_fields"
+        pending["current_intake_field"] = "email"
 
         result = self.send_message("invalid-email")
 
-        self.assertEqual(pending["step"], "customer_email")
-        self.assertTrue(result["awaiting_email"])
+        self.assertEqual(pending["step"], "collecting_custom_fields")
+        self.assertTrue(result["awaiting_custom_field"])
         self.assertFalse(result["ticket_created"])
 
     def test_valid_email_creates_ticket_with_details(self):
         pending = main.conversation_states[self.session_id]["pending_ticket"]
-        pending["step"] = "customer_email"
+        pending["step"] = "collecting_custom_fields"
+        pending["current_intake_field"] = "email"
         pending["additional_details"] = (
             "The error appears after entering the password."
         )
@@ -388,6 +415,7 @@ class TicketConversationTests(unittest.TestCase):
             "customer@example.com",
         )
 
+    @patch("main.interpret_ticket_message")
     def test_complete_ticket_conversation_end_to_end(self, mock_interpret):
 
         mock_interpret.side_effect = [
@@ -414,6 +442,8 @@ class TicketConversationTests(unittest.TestCase):
                 "issue_summary": "The customer cannot log in because an error appears after entering the password, and the issue occurs only on mobile.",
                 "needs_clarification": False,
                 "clarification_question": "",
+                "information_complete": True,
+                "missing_information": [],
             },
         ]
 
@@ -433,7 +463,7 @@ class TicketConversationTests(unittest.TestCase):
 
             summary_result = self.send_message("YES")
 
-            self.assertTrue(summary_result["awaiting_email"])
+            self.assertTrue(summary_result["awaiting_custom_field"])
 
             ticket_result = self.send_message("customer@example.com")
 
@@ -471,6 +501,60 @@ class TicketConversationTests(unittest.TestCase):
 
 
 
+    def test_timeout_submission_creates_validated_ticket_without_missing_contact(self):
+        state = {
+            "session_id": self.session_id,
+            "company_id": 202,
+            "chatbot_id": 101,
+            "_timeout_submission": True,
+            "pending_ticket": {},
+        }
+        pending = {
+            "original_complaint": "My account login is failing.",
+            "issue_summary": "I cannot log in because the app rejects my correct password.",
+            "summary_confirmed": True,
+            "intent": "ACCOUNT_ISSUE",
+            "intervention": "REQUIRED",
+            "intervention_confidence": 0.9,
+            "timeout_missing_fields": ["Email address"],
+        }
+
+        with (
+            patch(
+                "main._next_missing_ticket_field",
+                side_effect=AssertionError(
+                    "Timeout submission must not block on unavailable contact fields."
+                ),
+            ),
+            patch("main._check_duplicate_ticket", return_value=None),
+            patch("main.create_support_ticket", return_value="TKT-TIMEOUT") as mock_create,
+            patch(
+                "main._ticket_additional_details_for_storage",
+                return_value="Customer information still required: Email address",
+            ),
+            patch("main._ticket_custom_fields_for_storage", return_value={}),
+            patch("main._update_historical_solution_attempt"),
+            patch(
+                "main._save_and_return",
+                return_value={
+                    "ticket_created": True,
+                    "ticket_id": "TKT-TIMEOUT",
+                },
+            ),
+        ):
+            result = main._finish_ticket_creation(
+                state,
+                [],
+                "The customer did not respond before timeout.",
+                self.session_id,
+                pending,
+            )
+
+        self.assertTrue(result["ticket_created"])
+        self.assertEqual(result["ticket_id"], "TKT-TIMEOUT")
+        self.assertIsNone(mock_create.call_args.kwargs["customer_email"])
+        self.assertNotIn("pending_ticket", state)
+
     def test_robbery_triggers_safety_guidance_before_ticket_creation(self):
         safety_result = {
             "category": "CUSTOMER_ISSUE",
@@ -492,6 +576,167 @@ class TicketConversationTests(unittest.TestCase):
         self.assertEqual(
             result["response_source"],
             "semantic_safety_classification",
+        )
+
+    @patch("main.interpret_ticket_message")
+    def test_uncertain_reply_to_issue_description_is_saved_as_detail(self, mock_interpret):
+        state = main.conversation_states[self.session_id]
+        state["history"] = [
+            {
+                "role": "assistant",
+                "content": (
+                    "Could you briefly describe what you need help with "
+                    "so the team knows how best to assist?"
+                ),
+            }
+        ]
+        mock_interpret.return_value = {
+            "action": "UNCERTAIN",
+            "confidence": 0.2,
+            "relevant_details": "",
+            "issue_summary": state["pending_ticket"]["issue_summary"],
+            "needs_clarification": True,
+            "clarification_question": (
+                "Could you briefly describe what you need help with?"
+            ),
+        }
+
+        result = self.send_message(
+            "The laptop arrived broken into pieces."
+        )
+
+        pending = main.conversation_states[self.session_id]["pending_ticket"]
+        self.assertFalse(result["ticket_created"])
+        self.assertIn(
+            "The laptop arrived broken into pieces.",
+            pending.get("additional_details", ""),
+        )
+        self.assertNotIn(
+            "Could you briefly describe what you need help with?",
+            result.get("reply", ""),
+        )
+        self.assertEqual(
+            result.get("conversation_status"),
+            "collecting_additional_details",
+        )
+
+    def test_all_trained_complaint_intents_map_to_ticket_categories(self):
+        expected = {
+            "cancellation_request": "Order / Cancellation",
+            "return_request": "Refunds / Returns",
+            "product_issue": "Product / Service Issues",
+            "refund_request": "Refunds / Returns",
+            "login_issue": "Login / Authentication",
+            "payment_issue": "Payment / Billing",
+            "order_status_enquiry": "Delivery / Shipping",
+            "delivery_issue": "Delivery / Shipping",
+            "exchange_request": "Refunds / Returns",
+            "general_enquiry": "General Enquiry",
+            "warranty_request": "Warranty / Repairs",
+            "account_issue": "Account Management",
+        }
+
+        for intent, expected_category in expected.items():
+            with self.subTest(intent=intent):
+                self.assertEqual(
+                    main.get_ticket_category(intent),
+                    expected_category,
+                )
+
+    def test_ticket_category_mapping_is_case_and_separator_insensitive(self):
+        self.assertEqual(
+            main.get_ticket_category("PRODUCT-ISSUE"),
+            "Product / Service Issues",
+        )
+        self.assertEqual(
+            main.get_ticket_category(" Warranty Request "),
+            "Warranty / Repairs",
+        )
+
+    def test_unknown_ticket_intent_keeps_safe_other_fallback(self):
+        self.assertEqual(
+            main.get_ticket_category("unseen_intent_label"),
+            "Other",
+        )
+
+
+    @patch("services.ticket_conversation_service.conversation_llm")
+    def test_investigation_prompt_is_universal_and_not_a_fixed_checklist(self, mock_llm):
+        from services.ticket_conversation_service import interpret_ticket_message
+
+        mock_llm.invoke.return_value.content = """
+        {
+            "action": "ADD_DETAIL",
+            "confidence": 0.95,
+            "relevant_details": "The service stopped unexpectedly.",
+            "issue_summary": "The service stopped unexpectedly.",
+            "missing_information": ["When the issue began"],
+            "contradictions": [],
+            "corrections": [],
+            "resolves_pending_contradiction": false,
+            "next_question": "When did you first notice the service stopping?",
+            "information_complete": false,
+            "needs_clarification": false,
+            "clarification_question": ""
+        }
+        """
+
+        result = interpret_ticket_message(
+            customer_message="It stopped again this morning.",
+            pending_ticket={
+                "original_complaint": "The service keeps stopping.",
+                "additional_details": "It stopped unexpectedly yesterday.",
+                "issue_summary": "The service keeps stopping.",
+                "asked_questions": [],
+            },
+            conversation_history=[
+                {"role": "user", "content": "The service keeps stopping."},
+                {"role": "assistant", "content": "When did you first notice it?"},
+                {"role": "user", "content": "Yesterday."},
+            ],
+            company_config={"industry": "professional services"},
+        )
+
+        prompt = mock_llm.invoke.call_args.args[0]
+        self.assertIn("universal customer-support investigation", prompt)
+        self.assertIn("Do not use a fixed checklist", prompt)
+        self.assertIn("information_complete=true", prompt)
+        self.assertNotIn("outer packaging", prompt)
+        self.assertNotIn("duplicate-charge complaint", prompt)
+        self.assertEqual(result["action"], "ADD_DETAIL")
+        self.assertEqual(
+            result["next_question"],
+            "When did you first notice the service stopping?",
+        )
+
+
+    @patch("main.interpret_ticket_message")
+    def test_sufficient_information_uses_professional_summary_invitation(self, mock_interpret):
+        mock_interpret.return_value = {
+            "action": "ADD_DETAIL",
+            "confidence": 0.98,
+            "relevant_details": "The outage affects all users.",
+            "issue_summary": (
+                "The service is unavailable to all users since this morning."
+            ),
+            "missing_information": [],
+            "next_question": "",
+            "information_complete": True,
+            "needs_clarification": False,
+            "clarification_question": "",
+        }
+
+        result = self.send_message("It affects all users.")
+
+        self.assertIn(
+            "When you are ready, I can present it for your review.",
+            result["reply"],
+        )
+        self.assertNotIn("I'm done", result["reply"])
+        self.assertFalse(result["ticket_created"])
+        self.assertEqual(
+            result["conversation_status"],
+            "collecting_additional_details",
         )
 
 if __name__ == "__main__":
