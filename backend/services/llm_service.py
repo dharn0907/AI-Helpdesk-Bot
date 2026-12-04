@@ -1140,11 +1140,25 @@ Examples:
 
   equipment website assistant.
 
+- Determine the actual product or service involved, not just the
+  transaction type. A complaint saying "I ordered a chocolate cake but
+  received vanilla cake" is OUT_OF_DOMAIN for an electronics retailer,
+  even though it is a wrong-item delivery complaint. It is IN_DOMAIN for
+  a bakery or food retailer if that business supports those orders.
+
+- A complaint about a broken laptop, a delayed laptop shipment, or receiving
+  a different laptop model is IN_DOMAIN for an electronics retailer.
+
+- Do not treat generic phrases such as "I ordered a product", "wrong item",
+  or "my order is wrong" as sufficient proof of domain relevance. If the
+  actual product is not yet identified, return UNCERTAIN and ask what product
+  or service the customer means. Once identified, apply the company's scope.
+
 - The same complaint can be IN_DOMAIN for one company and OUT_OF_DOMAIN
   for another. For example, a wrong-item delivery complaint about a laptop
   can be IN_DOMAIN for an electronics retailer, while a wrong-item delivery
-  complaint about ice cream is OUT_OF_DOMAIN for that electronics retailer
-  unless its configured business scope also includes food products.
+  complaint about cake is OUT_OF_DOMAIN for that electronics retailer unless
+  its configured business scope also includes food products.
 
 - Conversely, a food retailer may support an ice-cream delivery complaint,
   while a laptop hardware repair request is OUT_OF_DOMAIN unless that
