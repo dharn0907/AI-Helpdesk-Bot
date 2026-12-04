@@ -3028,8 +3028,8 @@ def chat(data: dict):
             "",
         )
         order_id_was_requested = bool(re.search(
-            r"\b(order\\s*(?:id|number|no\\.?|reference)|"
-            r"share your order|provide your order)\\b",
+            r"\b(order\s*(?:id|number|no\.?|reference)|"
+            r"share your order|provide your order)\b",
             last_assistant_for_order_id,
             re.IGNORECASE,
         ))
@@ -3057,7 +3057,7 @@ def chat(data: dict):
             original = (
                 pending_ticket.get("original_complaint") or ""
             ).lower()
-            if re.search(r"\b(damaged|broken|cracked|shattered)\\b", original):
+            if re.search(r"\b(damaged|broken|cracked|shattered)\b", original):
                 next_prompt = (
                     "Thank you. I've noted the order number. Was the laptop "
                     "already damaged when the package arrived, and was the "
