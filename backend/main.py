@@ -3881,8 +3881,13 @@ def chat(data: dict):
                         details_text, re.IGNORECASE,
                     ))
                     has_delivery_condition = bool(re.search(
-                        r"\b(arrived|received|delivered|package|packaging|"
-                        r"when it came|on arrival|before delivery|after delivery)\b",
+                        r"\b(arrived\s+(?:damaged|like this|that way)|"
+                        r"damaged\s+when\s+(?:it\s+)?(?:arrived|delivered|received)|"
+                        r"received\s+(?:it\s+)?(?:damaged|like this)|"
+                        r"delivered\s+(?:it\s+)?(?:damaged|like this)|"
+                        r"damage\s+happened\s+after|after\s+(?:i\s+)?received|"
+                        r"after\s+delivery|outer\s+box|packaging\s+was|"
+                        r"box\s+was\s+(?:damaged|crushed|broken))\b",
                         details_text, re.IGNORECASE,
                     ))
                     if not (has_component_detail and has_power_or_usability_detail):
