@@ -1113,6 +1113,15 @@ IMPORTANT DECISION RULES:
      verify that the order or product exists. Collect an order reference
      and verify it through company records.
    - Do not apply this rule to purchases from unrelated third-party sellers.
+   - If a customer tells this company's chatbot that they ordered or bought
+     a product, treat the order as plausibly related to this company unless
+     they say it was purchased elsewhere. Do not require the exact product
+     name before accepting the company relationship as plausible.
+   - If the product category is not yet known, do not reject the complaint.
+     Continue by asking which product they ordered and what went wrong.
+   - Use UNCERTAIN only when the seller or service provider cannot be
+     established from the conversation; ask whether the order was placed
+     with this company rather than asking how it connects to the website.
 
 6. A problem involving an unrelated third-party service is OUT_OF_DOMAIN.
 
@@ -1149,73 +1158,5 @@ Examples:
 - A complaint about a broken laptop, a delayed laptop shipment, or receiving
   a different laptop model is IN_DOMAIN for an electronics retailer.
 
-- Do not treat generic phrases such as "I ordered a product", "wrong item",
-  or "my order is wrong" as sufficient proof of domain relevance. If the
-  actual product is not yet identified, return UNCERTAIN and ask what product
-  or service the customer means. Once identified, apply the company's scope.
-
-- The same complaint can be IN_DOMAIN for one company and OUT_OF_DOMAIN
-  for another. For example, a wrong-item delivery complaint about a laptop
-  can be IN_DOMAIN for an electronics retailer, while a wrong-item delivery
-  complaint about cake is OUT_OF_DOMAIN for that electronics retailer unless
-  its configured business scope also includes food products.
-
-- Conversely, a food retailer may support an ice-cream delivery complaint,
-  while a laptop hardware repair request is OUT_OF_DOMAIN unless that
-  retailer's configured services include electronics.
-
-- Do not classify by isolated words such as "order", "delivery", "paid",
-  "broken", or "wrong item". Determine whether the actual product or service
-  involved belongs to this company's configured business scope.
-
-Return ONLY JSON:
-
-{{
-
-  "decision": "IN_DOMAIN",
-
-  "reason": "Short explanation"
-
-}}
-
-decision must be exactly IN_DOMAIN, OUT_OF_DOMAIN, or UNCERTAIN.
-
-"""
-
-    try:
-
-        response = llm.invoke(prompt)
-
-        result = parse_json_response(
-
-            extract_response_text(response.content)
-
-        )
-
-        decision = str(
-
-            result.get("decision", "UNCERTAIN")
-
-            if isinstance(result, dict) else "UNCERTAIN"
-
-        ).upper()
-
-        if decision not in {"IN_DOMAIN", "OUT_OF_DOMAIN", "UNCERTAIN"}:
-
-            decision = "UNCERTAIN"
-
-        return {
-
-            "decision": decision,
-
-            "reason": str(result.get("reason", "")) if isinstance(result, dict) else "",
-
-        }
-
-    except Exception as exc:
-
-        print(f"Company-domain validation failed: {exc}")
-
-        return {"decision": "UNCERTAIN", "reason": "Validation failed"}
-
-print("LLM service loaded successfully.")
+- When a customer tells this company chatbot that they ordered a product but has not named it yet, do not say the relationship cannot be confirmed. Ask which product they ordered and what went wrong.
+- Use UNCERTAIN only when the seller or service provider cannot be established from the conversation; ask whether the order was placed with this company.)
