@@ -739,5 +739,158 @@ class TicketConversationTests(unittest.TestCase):
             "collecting_additional_details",
         )
 
+
+    @patch("main._check_company_domain")
+    @patch("main.interpret_ticket_message")
+    def test_active_ticket_rejects_explicitly_out_of_domain_followup(
+        self, mock_interpret, mock_domain
+    ):
+        mock_domain.return_value = {
+            "decision": "OUT_OF_DOMAIN",
+            "reason": "Ice cream is unrelated to the electronics support scope.",
+        }
+
+        pending = main.conversation_states[self.session_id]["pending_ticket"]
+        pending["original_complaint"] = (
+            "I ordered a product but received a different product."
+        )
+        pending["issue_summary"] = pending["original_complaint"]
+
+        result = self.send_message(
+            "I ordered vanilla ice cream but received chocolate ice cream."
+        )
+
+        self.assertEqual(result["conversation_status"], "out_of_domain")
+        self.assertFalse(result["ticket_created"])
+        self.assertNotIn(
+            "pending_ticket",
+            main.conversation_states[self.session_id],
+        )
+        mock_interpret.assert_not_called()
+        mock_domain.assert_called_once()
+
+    @patch("main._check_company_domain")
+    @patch("main.interpret_ticket_message")
+    def test_active_ticket_pauses_for_domain_clarification(
+        self, mock_interpret, mock_domain
+    ):
+        mock_domain.return_value = {
+            "decision": "UNCERTAIN",
+            "reason": "The product has not been identified.",
+        }
+
+        result = self.send_message(
+            "I received the wrong product."
+        )
+
+        self.assertEqual(
+            result["conversation_status"],
+            "domain_clarification_required",
+        )
+        self.assertFalse(result["ticket_created"])
+        self.assertIn("identify the exact product", result["reply"].lower())
+        self.assertNotIn("email address", result["reply"].lower())
+        mock_interpret.assert_not_called()
+
+    @patch("main._check_company_domain")
+    @patch("main.interpret_ticket_message")
+    def test_active_electronics_issue_continues_when_domain_is_confirmed(
+        self, mock_interpret, mock_domain
+    ):
+        mock_domain.return_value = {
+            "decision": "IN_DOMAIN",
+            "reason": "The laptop issue matches the configured electronics scope.",
+        }
+        mock_interpret.return_value = {
+            "action": "ADD_DETAIL",
+            "confidence": 0.98,
+            "relevant_details": "The laptop screen is cracked.",
+            "issue_summary": "The customer's laptop screen is cracked.",
+            "missing_information": ["Whether the display still works"],
+            "next_question": "Does the laptop display still turn on?",
+            "information_complete": False,
+            "needs_clarification": False,
+            "clarification_question": "",
+        }
+
+        pending = main.conversation_states[self.session_id]["pending_ticket"]
+        pending["original_complaint"] = "My laptop is damaged."
+        pending["issue_summary"] = pending["original_complaint"]
+
+        result = self.send_message("The screen is cracked.")
+
+        self.assertEqual(
+            result["conversation_status"],
+            "collecting_additional_details",
+        )
+        self.assertEqual(
+            result["reply"],
+            "Does the laptop display still turn on?",
+        )
+        self.assertFalse(result["ticket_created"])
+        mock_domain.assert_called_once()
+        mock_interpret.assert_called_once()
+
+    @patch("main._check_company_domain")
+    def test_new_vague_wrong_item_complaint_does_not_collect_contact_details(
+        self, mock_domain
+    ):
+        mock_domain.return_value = {
+            "decision": "UNCERTAIN",
+            "reason": "The actual product has not been identified.",
+        }
+        state = main.conversation_states[self.session_id]
+        state.pop("pending_ticket", None)
+        state["issue_messages"] = []
+
+        result = self.send_message(
+            "I ordered a product but received another product."
+        )
+
+        self.assertEqual(
+            result["conversation_status"],
+            "domain_clarification_required",
+        )
+        self.assertFalse(result["ticket_created"])
+        self.assertFalse(result.get("awaiting_email", False))
+        self.assertFalse(result.get("awaiting_custom_field", False))
+        self.assertNotIn("pending_ticket", state)
+        self.assertIn("which product", result["reply"].lower())
+
+    @patch("services.llm_service.conversation_llm")
+    def test_company_domain_validator_returns_structured_out_of_domain_result(
+        self, mock_llm
+    ):
+        from services.llm_service import validate_company_domain
+
+        mock_llm.invoke.return_value.content = """
+        {
+            "decision": "OUT_OF_DOMAIN",
+            "reason": "Ice cream is not part of the configured electronics business."
+        }
+        """
+
+        result = validate_company_domain(
+            customer_message=(
+                "I ordered vanilla ice cream but received chocolate ice cream."
+            ),
+            company_config={
+                "company_name": "Nova",
+                "what_this_bot_helps_with": (
+                    "Electronics products including laptops, smartphones, "
+                    "headphones and accessories."
+                ),
+                "about_business": "Electronics retailer and support provider.",
+            },
+            conversation_history=[],
+        )
+
+        prompt = mock_llm.invoke.call_args.args[0]
+        self.assertIn("active company's configuration", prompt.lower())
+        self.assertIn("ice-cream order", prompt.lower())
+        self.assertEqual(result["decision"], "OUT_OF_DOMAIN")
+        self.assertIn("Ice cream", result["reason"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
