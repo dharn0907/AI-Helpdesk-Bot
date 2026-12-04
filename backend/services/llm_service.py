@@ -1140,6 +1140,20 @@ Examples:
 
   equipment website assistant.
 
+- The same complaint can be IN_DOMAIN for one company and OUT_OF_DOMAIN
+  for another. For example, a wrong-item delivery complaint about a laptop
+  can be IN_DOMAIN for an electronics retailer, while a wrong-item delivery
+  complaint about ice cream is OUT_OF_DOMAIN for that electronics retailer
+  unless its configured business scope also includes food products.
+
+- Conversely, a food retailer may support an ice-cream delivery complaint,
+  while a laptop hardware repair request is OUT_OF_DOMAIN unless that
+  retailer's configured services include electronics.
+
+- Do not classify by isolated words such as "order", "delivery", "paid",
+  "broken", or "wrong item". Determine whether the actual product or service
+  involved belongs to this company's configured business scope.
+
 Return ONLY JSON:
 
 {{
