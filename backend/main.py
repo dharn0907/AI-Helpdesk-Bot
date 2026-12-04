@@ -1667,10 +1667,10 @@ def _next_missing_global_ticket_field(pending_ticket, company_id):
         db.close()
 
 
-def _ticket_email_required(company_id, intent):
+def _ticket_email_required(company_id, intent, complaint=""):
     return any(
         (field.get("key") == "email" or field.get("type") == "email") and field.get("required", False)
-        for field in _get_ticket_intake_fields(company_id, intent, pending_ticket.get("original_complaint", ""))
+        for field in _get_ticket_intake_fields(company_id, intent, complaint)
     )
 
 
@@ -2889,7 +2889,7 @@ def chat(data: dict):
             state["human_escalation_count"] = escalation_count
 
             email = pending_ticket.get("customer_email") or state.get("customer_email")
-            if _ticket_email_required(state.get("company_id"), pending_ticket.get("intent")) and (not email or not valid_email(email)):
+            if _ticket_email_required(state.get("company_id"), pending_ticket.get("intent"), pending_ticket.get("original_complaint", "")) and (not email or not valid_email(email)):
                 pending_ticket["step"] = "customer_email"
                 state["human_escalation_count"] = min(escalation_count, 2)
                 return _save_and_return(
