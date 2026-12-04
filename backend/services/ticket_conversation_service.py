@@ -173,22 +173,29 @@ Use booleans for the boolean fields and a number from 0 to 1 for confidence.
     }
 
     if not isinstance(result, dict):
+        # A malformed model response must not make the customer repeat a
+        # detail they have already supplied. Preserve the latest answer as
+        # customer-provided evidence and let the normal investigation path
+        # choose the next question from the conversation context.
+        print(
+            "Ticket investigation fallback: preserving customer answer "
+            "and continuing without a generic clarification."
+        )
         return {
-            "action": "UNCERTAIN",
-            "confidence": 0.0,
-            "relevant_details": "",
-            "issue_summary": existing_summary,
-            "missing_information": [],
+            "action": "ADD_DETAIL",
+            "confidence": 0.35,
+            "relevant_details": customer_message.strip(),
+            "issue_summary": existing_summary or original_complaint,
+            "missing_information": [
+                "the next material fact needed to assess the reported issue"
+            ],
             "contradictions": [],
             "corrections": [],
             "resolves_pending_contradiction": False,
             "next_question": "",
             "information_complete": False,
-            "needs_clarification": True,
-            "clarification_question": (
-                "Could you clarify that information so I can "
-                "understand your support issue correctly?"
-            ),
+            "needs_clarification": False,
+            "clarification_question": "",
         }
 
     action = str(result.get("action", "UNCERTAIN")).upper()
