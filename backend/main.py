@@ -2650,7 +2650,13 @@ def chat(data: dict):
             followup = _first_investigation_question(
                 _ticket_intake_context(pending_ticket)
             )
-            pending_ticket.setdefault("asked_questions", []).append(followup)
+            asked = pending_ticket.setdefault("asked_questions", [])
+            normalized_followup = " ".join(followup.casefold().split())
+            if not any(
+                " ".join(str(question).casefold().split()) == normalized_followup
+                for question in asked
+            ):
+                asked.append(followup)
             return _save_and_return(
                 state, history, user_message, followup,
                 ticket_created=False,
@@ -3214,7 +3220,7 @@ def chat(data: dict):
             state["human_support_issue_pending"] = True
 
             email = pending_ticket.get("customer_email") or state.get("customer_email")
-            if _ticket_email_required(state.get("company_id"), pending_ticket.get("intent")) and (not email or not valid_email(email)):
+            if _ticket_email_required(state.get("company_id"), pending_ticket.get("intent"), _ticket_intake_context(pending_ticket)) and (not email or not valid_email(email)):
                 pending_ticket["step"] = "customer_email"
                 state["human_escalation_count"] = min(escalation_count, 2)
                 return _save_and_return(
@@ -5299,7 +5305,7 @@ def chat(data: dict):
                 response_source="company_domain_validation",
             )
 
-        if _ticket_email_required(state.get("company_id"), pending_ticket.get("intent")) and (not email or not valid_email(email)):
+        if _ticket_email_required(state.get("company_id"), pending_ticket.get("intent"), _ticket_intake_context(pending_ticket)) and (not email or not valid_email(email)):
             pending_ticket["step"] = "customer_email"
             state["pending_ticket"] = pending_ticket
             return _save_and_return(
