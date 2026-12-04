@@ -4336,10 +4336,10 @@ def chat(data: dict):
     # A vague request for help starts a clarification flow regardless of
     # which broad intent label the classifiers assign (including PRODUCT_ENQUIRY).
     normalized_issue_message = re.sub(
-        r"[^\\w\\s'-]", " ", user_message.lower()
+        r"[^\w\s'-]", " ", user_message.lower()
     )
     normalized_issue_message = re.sub(
-        r"\\s+", " ", normalized_issue_message
+        r"\s+", " ", normalized_issue_message
     ).strip(" -_'")
     generic_issue_statements = {
         "i need help", "i need some help", "need help", "need some help",
