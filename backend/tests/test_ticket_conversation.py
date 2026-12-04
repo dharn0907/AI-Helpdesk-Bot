@@ -1077,6 +1077,34 @@ class TicketConversationTests(unittest.TestCase):
         self.assertIn("which product", result["reply"].lower())
 
     @patch("main._check_company_domain")
+    def test_product_purchase_statement_does_not_start_ticket_intake(
+        self, mock_domain
+    ):
+        mock_domain.return_value = {
+            "decision": "IN_DOMAIN",
+            "reason": "Laptop is within the company's electronics scope.",
+        }
+        state = main.conversation_states[self.session_id]
+        state.pop("pending_ticket", None)
+        state["issue_messages"] = []
+        state.pop("awaiting_issue_details", None)
+
+        vague = self.send_message("I have some problems.")
+        self.assertEqual(
+            vague["conversation_status"], "clarifying_support_issue"
+        )
+
+        result = self.send_message("I have ordered a laptop.")
+
+        self.assertEqual(
+            result["conversation_status"], "clarifying_support_issue"
+        )
+        self.assertFalse(result["ticket_created"])
+        self.assertFalse(result.get("awaiting_email", False))
+        self.assertNotIn("pending_ticket", state)
+        self.assertIn("what exactly is going wrong", result["reply"].lower())
+
+    @patch("main._check_company_domain")
     def test_new_unrelated_problem_does_not_get_wrong_order_followup(
         self, mock_domain
     ):
