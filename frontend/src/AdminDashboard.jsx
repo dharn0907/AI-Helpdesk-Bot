@@ -964,7 +964,7 @@ export default function AdminDashboard({ onBack, session, chatbot }) {
               padding: 22,
               borderRadius: 12,
               marginBottom: 18
-            }}>
+            }} id="workspace-support-email">
               <h2 style={{ fontSize: 19, marginTop: 0 }}>
                 Company Support Email
               </h2>
@@ -1057,7 +1057,7 @@ export default function AdminDashboard({ onBack, session, chatbot }) {
               borderRadius: 10,
               padding: 20,
               marginBottom: 18
-            }}>
+            }} id="workspace-inactivity">
               <h2 style={{ fontSize: 19, marginTop: 0 }}>
                 Ticket Conversation Inactivity
               </h2>
@@ -1112,7 +1112,7 @@ export default function AdminDashboard({ onBack, session, chatbot }) {
               borderRadius: 10,
               padding: 20,
               marginBottom: 18
-            }}>
+            }} id="workspace-email-delivery">
               <h2 style={{ fontSize: 19, marginTop: 0 }}>
                 Company SMTP Settings
               </h2>
@@ -1210,7 +1210,7 @@ export default function AdminDashboard({ onBack, session, chatbot }) {
                 padding: 22,
                 borderRadius: 12,
                 marginBottom: 18
-              }}>
+              }} id="workspace-bot-config">
                 <h2 style={{ fontSize: 19, marginTop: 0 }}>
                   Bot Configuration
                 </h2>
@@ -1263,7 +1263,7 @@ export default function AdminDashboard({ onBack, session, chatbot }) {
               padding: 22,
               borderRadius: 12,
               marginBottom: 18
-            }}>
+            }} id="workspace-knowledge-base">
               <h2 style={{ fontSize: 19, marginTop: 0 }}>
                 Company Knowledge Base
               </h2>
