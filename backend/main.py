@@ -1343,9 +1343,9 @@ def _first_investigation_question(complaint):
         )
     if re.search(r"\b(delivery|shipping|shipment|order|package)\b", text):
         return (
-            "I understand this concerns your order or delivery. Could you tell "
-            "me what has happened so far—for example, whether it has shipped, "
-            "is delayed, or has not arrived?"
+            "I understand this is about your order or delivery. To help the "
+            "support team trace it, could you please share your order number? "
+            "After that, I'll ask a few focused questions about the delivery."
         )
     if re.search(r"\b(login|log in|sign in|signin|account|password)\b", text):
         return "What happens when you try to sign in to your account?"
@@ -4686,10 +4686,13 @@ def chat(data: dict):
                 normalized_turn,
             ))
             if purchase_only:
+                # The customer has already identified the product/order.
+                # Do not ask them to identify it again; ask only for the issue.
                 clarification_reply = (
-                    "Understood. Which product did you order—a laptop, "
-                    "smartphone, or accessory? And what problem are you "
-                    "experiencing with it?"
+                    "Thanks, I understand the product is a laptop or another "
+                    "device you recently ordered. What is going wrong with it? "
+                    "For example, is it damaged, not powering on, or showing "
+                    "an error?"
                 )
             else:
                 clarification_reply = (
