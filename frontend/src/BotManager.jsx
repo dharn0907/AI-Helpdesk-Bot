@@ -246,10 +246,12 @@ export default function BotManager({ session }) {
 }
 
 function WorkspaceRoute({ bots, loading, session }) {
-  const { botId } = useParams();
+  const { botId, section } = useParams();
+  const validSection = navigation.some(item => item.path === section);
   const chatbot = bots.find(bot => String(bot.id) === String(botId));
   if (loading) return <div className="workspace-loading">Loading chatbot workspace…</div>;
   if (!chatbot) return <Navigate to="/" replace />;
+  if (!validSection) return <Navigate to={`/workspace/${botId}/overview`} replace />;
   return <WorkspaceLayout session={session} chatbot={chatbot} />;
 }
 
