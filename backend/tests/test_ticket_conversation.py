@@ -761,6 +761,14 @@ class TicketConversationTests(unittest.TestCase):
             "decision": "OUT_OF_DOMAIN",
             "reason": "Ice cream is unrelated to the electronics support scope.",
         }
+        mock_interpret.return_value = {
+            "action": "ADD_DETAIL",
+            "confidence": 0.98,
+            "relevant_details": "The customer ordered ice cream.",
+            "issue_summary": "The customer received the wrong ice cream.",
+            "needs_clarification": False,
+            "clarification_question": "",
+        }
 
         pending = main.conversation_states[self.session_id]["pending_ticket"]
         pending["original_complaint"] = (
@@ -778,7 +786,7 @@ class TicketConversationTests(unittest.TestCase):
             "pending_ticket",
             main.conversation_states[self.session_id],
         )
-        mock_interpret.assert_not_called()
+        mock_interpret.assert_called_once()
         mock_domain.assert_called_once()
 
     @patch("main._check_company_domain")
@@ -789,6 +797,14 @@ class TicketConversationTests(unittest.TestCase):
         mock_domain.return_value = {
             "decision": "UNCERTAIN",
             "reason": "The product has not been identified.",
+        }
+        mock_interpret.return_value = {
+            "action": "ADD_DETAIL",
+            "confidence": 0.90,
+            "relevant_details": "The customer received the wrong product.",
+            "issue_summary": "The customer received the wrong product.",
+            "needs_clarification": False,
+            "clarification_question": "",
         }
 
         result = self.send_message(
@@ -802,7 +818,8 @@ class TicketConversationTests(unittest.TestCase):
         self.assertFalse(result["ticket_created"])
         self.assertIn("identify the exact product", result["reply"].lower())
         self.assertNotIn("email address", result["reply"].lower())
-        mock_interpret.assert_not_called()
+        mock_interpret.assert_called_once()
+        mock_domain.assert_called_once()
 
     @patch("main._check_company_domain")
     @patch("main.interpret_ticket_message")
