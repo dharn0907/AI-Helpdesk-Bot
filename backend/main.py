@@ -2912,52 +2912,6 @@ def chat(data: dict):
             pending_ticket.get("original_complaint") or "",
         )
 
-        # Revalidate the customer's actual issue as new facts arrive. This is
-        # essential when an initially vague "wrong item" complaint later
-        # identifies a product outside this tenant's business scope.
-        if (
-            current_step == "additional_details"
-            and semantic_category == "FOLLOW_UP_ISSUE"
-        ):
-            domain_parts = [
-                str(pending_ticket.get("original_complaint") or "").strip(),
-                str(pending_ticket.get("additional_details") or "").strip(),
-                user_message.strip(),
-            ]
-            domain_text = "\n".join(part for part in domain_parts if part)
-            domain_result = _check_company_domain(
-                domain_text, history, state.get("company_id")
-            )
-            domain_decision = domain_result.get("decision", "UNCERTAIN")
-            print(
-                "ONGOING TICKET DOMAIN VALIDATION:",
-                domain_decision,
-                domain_result.get("reason", ""),
-            )
-
-            if domain_decision == "OUT_OF_DOMAIN":
-                state.pop("pending_ticket", None)
-                state.pop("human_support_issue_pending", None)
-                state.pop("human_escalation_count", None)
-                state["issue_messages"] = []
-                state["last_customer_complaint"] = ""
-                return _save_and_return(
-                    state, history, user_message, _domain_rejection_message(),
-                    ticket_created=False,
-                    conversation_status="out_of_domain",
-                    response_source="company_domain_validation",
-                )
-
-            if domain_decision == "UNCERTAIN":
-                return _save_and_return(
-                    state, history, user_message,
-                    "Before I continue, could you identify the exact product or service involved and confirm whether the issue concerns an order or service from this company?",
-                    ticket_created=False,
-                    awaiting_additional_details=True,
-                    conversation_status="domain_clarification_required",
-                    response_source="company_domain_validation",
-                )
-
         # Count explicit requests for a human while gathering ticket details.
         # The third request triggers ticket creation instead of another loop.
         if current_step == "additional_details" and semantic_human_request:
@@ -3093,6 +3047,56 @@ def chat(data: dict):
                 ),
             }
        
+
+        # Validate the interpreted issue details before continuing the
+        # investigation. Skip NEW_ISSUE so the separate-issue workflow can
+        # validate it independently without discarding the active ticket.
+        if (
+            current_step == "additional_details"
+            and semantic_category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE"}
+            and interpretation.get("action") != "NEW_ISSUE"
+            and interpretation.get("action") not in {
+                "GREETING", "SIDE_QUESTION", "PAUSE", "CANCEL"
+            }
+        ):
+            domain_parts = [
+                str(pending_ticket.get("original_complaint") or "").strip(),
+                str(pending_ticket.get("additional_details") or "").strip(),
+                user_message.strip(),
+            ]
+            domain_text = "\n".join(part for part in domain_parts if part)
+            domain_result = _check_company_domain(
+                domain_text, history, state.get("company_id")
+            )
+            domain_decision = domain_result.get("decision", "UNCERTAIN")
+            print(
+                "ONGOING TICKET DOMAIN VALIDATION:",
+                domain_decision,
+                domain_result.get("reason", ""),
+            )
+
+            if domain_decision == "OUT_OF_DOMAIN":
+                state.pop("pending_ticket", None)
+                state.pop("human_support_issue_pending", None)
+                state.pop("human_escalation_count", None)
+                state["issue_messages"] = []
+                state["last_customer_complaint"] = ""
+                return _save_and_return(
+                    state, history, user_message, _domain_rejection_message(),
+                    ticket_created=False,
+                    conversation_status="out_of_domain",
+                    response_source="company_domain_validation",
+                )
+
+            if domain_decision == "UNCERTAIN":
+                return _save_and_return(
+                    state, history, user_message,
+                    "Before I continue, could you identify the exact product or service involved and confirm whether the issue concerns an order or service from this company?",
+                    ticket_created=False,
+                    awaiting_additional_details=True,
+                    conversation_status="domain_clarification_required",
+                    response_source="company_domain_validation",
+                )
 
         print(
             "TICKET INVESTIGATION RESULT:",
