@@ -3502,7 +3502,40 @@ def chat(data: dict):
                     interpretation.get("information_complete") is True
                 )
 
-                                    # Prefer a new follow-up question that has not been asked before.
+                # Do not let a broad symptom such as "the laptop is not
+                # working" count as a complete investigation. Require one
+                # observable behaviour before summary review.
+                generic_symptom_only = bool(re.search(
+                    r"\b(?:not working|doesn't work|does not work|"
+                    r"isn't working|is not functioning|not functioning|"
+                    r"is broken|has a problem|has an issue)\b",
+                    relevant_detail,
+                    re.IGNORECASE,
+                )) and not bool(re.search(
+                    r"\b(?:when i|when we|when it|after|because|"
+                    r"screen|display|error|message|code|turn on|power|"
+                    r"charge|charging|battery|sound|noise|overheat|"
+                    r"freeze|freezes|crash|crashes|restart|restarts|"
+                    r"shut down|shutdown|flicker|flickering|"
+                    r"connect|connection|network|wifi|wi-fi|"
+                    r"slow|minutes|seconds|light|blinking)\b",
+                    relevant_detail,
+                    re.IGNORECASE,
+                ))
+                if generic_symptom_only:
+                    pending_ticket["information_complete"] = False
+                    missing_information = [
+                        "the observable behaviour or symptom"
+                    ]
+                    next_question = (
+                        "What happens when you try to use the laptop? "
+                        "For example, does it fail to turn on, show an error, "
+                        "or do something else?"
+                    )
+                    pending_ticket["missing_information"] = missing_information
+                    interpretation["next_question"] = next_question
+
+                # Prefer a new follow-up question that has not been asked before.
                 asked_questions = pending_ticket.setdefault("asked_questions", [])
 
                 if pending_ticket["information_complete"]:
