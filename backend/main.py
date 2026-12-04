@@ -4347,27 +4347,6 @@ def chat(data: dict):
         )
 
 
-    # The universal classifier decides the conversation route. This optional
-    # domain-neutral subtype model only enriches genuine business enquiries.
-    business_intent_result = None
-    if category == "PRODUCT_ENQUIRY":
-        try:
-            from services.business_intent_service import classify_business_intent
-
-            business_intent_result = classify_business_intent(user_message)
-            print(
-                "BUSINESS ENQUIRY SUBTYPE:",
-                business_intent_result.get("intent"),
-                "CONFIDENCE:",
-                business_intent_result.get("confidence"),
-            )
-        except Exception as exc:
-            # A supporting classifier must never make the main chatbot unavailable.
-            print(f"Business-intent classification unavailable: {exc}")
-            business_intent_result = None
-
-    print("FINAL ROUTING CATEGORY:", category)
-
     # Continue the same clarification instead of restarting domain validation
     # or losing earlier customer messages on each turn.
     if state.get("awaiting_issue_details"):
@@ -4414,6 +4393,28 @@ def chat(data: dict):
         state.pop("awaiting_issue_details", None)
         state["domain_validated_complaint"] = clarified_complaint
         category = "CUSTOMER_ISSUE"
+
+
+    # The universal classifier decides the conversation route. This optional
+    # domain-neutral subtype model only enriches genuine business enquiries.
+    business_intent_result = None
+    if category == "PRODUCT_ENQUIRY":
+        try:
+            from services.business_intent_service import classify_business_intent
+
+            business_intent_result = classify_business_intent(user_message)
+            print(
+                "BUSINESS ENQUIRY SUBTYPE:",
+                business_intent_result.get("intent"),
+                "CONFIDENCE:",
+                business_intent_result.get("confidence"),
+            )
+        except Exception as exc:
+            # A supporting classifier must never make the main chatbot unavailable.
+            print(f"Business-intent classification unavailable: {exc}")
+            business_intent_result = None
+
+    print("FINAL ROUTING CATEGORY:", category)
 
     # PURCHASE_CONTEXT is a semantic conversation classification, not a
     # keyword heuristic. It preserves the purchase context without opening
