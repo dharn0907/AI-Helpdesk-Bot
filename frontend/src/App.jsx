@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import AdminDashboard from "./AdminDashboard.jsx";
 import CompanyAccess from "./CompanyAccess.jsx";
 import AgentHelpdesk from "./AgentHelpdesk.jsx";
+import { BrowserRouter } from "react-router-dom";
 
 function ChatApp() {
   const [activeView, setActiveView] = useState("chat");
@@ -994,7 +995,7 @@ function MainApp() {
 
 function App() {
   if (window.location.pathname === "/agent") return <AgentHelpdesk />;
-  return <MainApp />;
+  return <BrowserRouter><MainApp /></BrowserRouter>;
 }
 
 export default App;
