@@ -989,6 +989,67 @@ class TicketConversationTests(unittest.TestCase):
         self.assertNotIn("pending_ticket", state)
         self.assertIn("electronics", result["reply"].lower())
 
+    @patch("main._start_ticket_collection")
+    @patch("main._classify_issue")
+    @patch("main._check_company_domain")
+    def test_in_domain_product_clarification_continues_with_full_complaint(
+        self, mock_domain, mock_classify_issue, mock_start_collection
+    ):
+        state = main.conversation_states[self.session_id]
+        state.pop("pending_ticket", None)
+        state["issue_messages"] = []
+        main.classify_conversation_turn.return_value = {
+            "category": "PRODUCT_ENQUIRY",
+            "safety_concern": False,
+            "safety_type": "",
+        }
+        mock_domain.side_effect = [
+            {
+                "decision": "UNCERTAIN",
+                "reason": "The product is not identified.",
+            },
+            {
+                "decision": "IN_DOMAIN",
+                "reason": "Laptop and smartphone are within Nova's electronics scope.",
+            },
+        ]
+        mock_classify_issue.return_value = (
+            {"intent": "PRODUCT_ISSUE"},
+            {"intervention": "AI_ASSISTED_HUMAN_REQUIRED", "confidence": 0.9},
+        )
+        mock_start_collection.return_value = {
+            "reply": "What happened with the products?",
+            "ticket_created": False,
+            "conversation_status": "collecting_additional_details",
+        }
+
+        with patch(
+            "main.classify_first_level_intent",
+            return_value={
+                "intent": "BUSINESS_ENQUIRY",
+                "confidence": 0.91,
+                "margin": 0.30,
+                "uncertain": False,
+            },
+        ):
+            self.send_message("I need help")
+            self.send_message("I ordered a product but received another")
+            result = self.send_message(
+                "I ordered a laptop but received a smartphone"
+            )
+
+        self.assertEqual(
+            result["conversation_status"], "collecting_additional_details"
+        )
+        self.assertFalse(result["ticket_created"])
+        mock_domain.assert_called_once()
+        mock_classify_issue.assert_called_once()
+        complaint = mock_classify_issue.call_args.args[0]
+        self.assertIn("I ordered a product but received another", complaint)
+        self.assertIn("I ordered a laptop but received a smartphone", complaint)
+        self.assertEqual(mock_start_collection.call_args.args[3], complaint)
+        self.assertNotIn("domain_validated_complaint", state)
+
     @patch("main._check_company_domain")
     def test_new_vague_wrong_item_complaint_does_not_collect_contact_details(
         self, mock_domain
