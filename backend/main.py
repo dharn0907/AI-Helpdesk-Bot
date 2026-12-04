@@ -4444,7 +4444,10 @@ def chat(data: dict):
         "i have trouble", "some issue", "some issues", "some problem",
         "some problems", "an issue", "a problem",
     }
-    if normalized_issue_message in generic_issue_statements:
+    if (
+        normalized_issue_message in generic_issue_statements
+        and not state.get("awaiting_issue_details")
+    ):
         state["awaiting_issue_details"] = True
         state.setdefault("issue_messages", [])
         if user_message.strip():
@@ -4464,6 +4467,83 @@ def chat(data: dict):
     # Continue the same clarification instead of restarting domain validation
     # or losing earlier customer messages on each turn.
     if state.get("awaiting_issue_details"):
+        normalized_turn = re.sub(
+            r"\\s+", " ", user_message.lower()
+        ).strip(" .,!?")
+
+        # A side question during issue clarification is not complaint evidence.
+        # Answer it without adding it to the complaint or restarting validation.
+        is_clarification_side_question = (
+            semantic_category in {"GENERAL_QUESTION", "SMALL_TALK"}
+            or normalized_turn.startswith((
+                "what do you think", "what do u think", "can you explain",
+                "why is", "how does", "what is",
+            ))
+        )
+        if is_clarification_side_question:
+            try:
+                side_reply = generate_llm_response(
+                    customer_message=user_message,
+                    intent="general_enquiry",
+                    context=(
+                        "Answer the customer's latest side question naturally "
+                        "and briefly. They are also in the process of explaining "
+                        "a possible support issue, but do not force the conversation "
+                        "back to it or repeat the previous clarification question. "
+                        "Do not treat this message as complaint information."
+                    ),
+                    conversation_history=history,
+                    company_id=state.get("company_id"),
+                    knowledge_type="general",
+                )
+                side_reply = (side_reply or "").strip()
+                if not side_reply:
+                    raise ValueError("Empty side-question response")
+            except Exception as exc:
+                print(f"Side question during issue clarification failed: {exc}")
+                side_reply = (
+                    "I can help assess that. I just need to know which product "
+                    "you're referring to."
+                )
+            return _save_and_return(
+                state, history, user_message, side_reply,
+                ticket_created=False,
+                awaiting_issue_details=True,
+                conversation_status="clarifying_support_issue",
+                response_source="side_question_during_issue_clarification",
+            )
+
+        # Do not repeatedly ask the same opening question when the customer
+        # restates only that they have a problem.
+        vague_turns = {
+            "i have a problem", "i have some problem", "i have some problems",
+            "i have an issue", "i have some issue", "i need help",
+            "i need some help", "some problem", "some issue",
+        }
+        if normalized_turn in vague_turns:
+            return _save_and_return(
+                state, history, user_message,
+                "I understand. Which product is this about—a laptop, smartphone, "
+                "or another accessory? What is happening with it?",
+                ticket_created=False,
+                awaiting_issue_details=True,
+                conversation_status="clarifying_support_issue",
+                response_source="specific_product_clarification",
+            )
+
+        # A bare model identifier does not establish which product category
+        # it belongs to. Ask for the product type instead of repeating an
+        # order-mismatch question.
+        if re.fullmatch(r"model\\s+[a-z0-9][a-z0-9-]*", normalized_turn):
+            return _save_and_return(
+                state, history, user_message,
+                f"Thanks. Is {user_message.strip()} a laptop, smartphone, or another product?",
+                ticket_created=False,
+                awaiting_issue_details=True,
+                conversation_status="clarifying_support_issue",
+                response_source="model_identifier_needs_product_type",
+            )
+
         state.setdefault("issue_messages", [])
         if user_message.strip():
             state["issue_messages"].append(user_message.strip())
@@ -4493,11 +4573,31 @@ def chat(data: dict):
             )
 
         if domain_decision != "IN_DOMAIN":
+            # Purchase statements alone do not imply a wrong-item complaint.
+            # Ask for the product category and actual problem without assuming
+            # that the order contents differed.
+            purchase_only = bool(re.search(
+                r"\\b(?:i\\s+)?(?:have\\s+)?(?:ordered|order|bought|purchased)\\b",
+                normalized_turn,
+            )) and not bool(re.search(
+                r"\\b(?:wrong|different|missing|damaged|broken|defective|"
+                r"not working|does not work|doesn't work|error|fault)\\b",
+                normalized_turn,
+            ))
+            if purchase_only:
+                clarification_reply = (
+                    "Understood. Which product did you order—a laptop, "
+                    "smartphone, or accessory? And what problem are you "
+                    "experiencing with it?"
+                )
+            else:
+                clarification_reply = (
+                    "I want to make sure I understand which product this concerns. "
+                    "Is it a laptop, smartphone, or another accessory, and what "
+                    "exactly is going wrong?"
+                )
             return _save_and_return(
-                state, history, user_message,
-                "I can check that for you. Which exact product did you order, "
-                "and which product did you receive? Please include the product "
-                "names so I can confirm whether this is something Nova supports.",
+                state, history, user_message, clarification_reply,
                 ticket_created=False,
                 awaiting_issue_details=True,
                 conversation_status="domain_clarification_required",
