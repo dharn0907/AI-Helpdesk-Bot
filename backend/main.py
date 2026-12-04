@@ -4645,8 +4645,9 @@ def chat(data: dict):
     # or losing earlier customer messages on each turn.
     if state.get("awaiting_issue_details"):
         normalized_turn = re.sub(
-            r"\s+", " ", user_message.lower()
-        ).strip(" .,!?")
+            r"\s+", " ",
+            re.sub(r"[^\w\s'-]", " ", user_message.lower()),
+        ).strip(" -_'")
 
         # A side question during issue clarification is not complaint evidence.
         # Answer it without adding it to the complaint or restarting validation.
