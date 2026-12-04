@@ -872,7 +872,7 @@ main.company-admin-content.section-overview > div > #workspace-overview button {
 .full-preview-title small { display:block; margin-top:3px; color:#86a0ba; font-size:9px; font-weight:800; letter-spacing:1.3px; }
 .full-preview-company { justify-self:end; color:#7891aa; font-size:12px; }
 .full-preview-body {
-  width:min(100% - 48px,1160px); margin:0 auto; padding:26px 0 32px;
+  width:min(100% - 48px,1600px); margin:0 auto; padding:26px 0 32px;
   display:flex; flex:1; flex-direction:column; min-height:0;
 }
 .full-preview-intro { margin:0 auto 17px; text-align:center; }
