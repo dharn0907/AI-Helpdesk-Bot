@@ -17,3 +17,12 @@ text,intent
 "I completed checkout once but my card statement contains two identical charges.",payment_issue
 "I received an empty shipping carton even though the order was paid before dispatch.",delivery_issue
 "The product arrived intact, but it does not power on.",product_issue
+
+"I ordered mango ice cream, but the delivery contained chocolate instead.",delivery_issue
+"The order confirmation says Lenovo, but the delivered laptop is an HP.",delivery_issue
+"I received the correct laptop model, but the screen is shattered.",product_issue
+"The correct phone arrived, but it will not power on.",product_issue
+"I paid for one order, but my card was charged twice.",payment_issue
+"The courier delivered a sealed box containing a different customer's product.",delivery_issue
+"My package contains the correct product, but it arrived with a broken casing.",product_issue
+"The payment failed at checkout and no order was created, although my account was debited.",payment_issue
