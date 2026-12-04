@@ -659,5 +659,55 @@ class TicketConversationTests(unittest.TestCase):
             "Other",
         )
 
+
+    @patch("services.ticket_conversation_service.conversation_llm")
+    def test_investigation_prompt_is_universal_and_not_a_fixed_checklist(self, mock_llm):
+        from services.ticket_conversation_service import interpret_ticket_message
+
+        mock_llm.invoke.return_value.content = """
+        {
+            "action": "ADD_DETAIL",
+            "confidence": 0.95,
+            "relevant_details": "The service stopped unexpectedly.",
+            "issue_summary": "The service stopped unexpectedly.",
+            "missing_information": ["When the issue began"],
+            "contradictions": [],
+            "corrections": [],
+            "resolves_pending_contradiction": false,
+            "next_question": "When did you first notice the service stopping?",
+            "information_complete": false,
+            "needs_clarification": false,
+            "clarification_question": ""
+        }
+        """
+
+        result = interpret_ticket_message(
+            customer_message="It stopped again this morning.",
+            pending_ticket={
+                "original_complaint": "The service keeps stopping.",
+                "additional_details": "It stopped unexpectedly yesterday.",
+                "issue_summary": "The service keeps stopping.",
+                "asked_questions": [],
+            },
+            conversation_history=[
+                {"role": "user", "content": "The service keeps stopping."},
+                {"role": "assistant", "content": "When did you first notice it?"},
+                {"role": "user", "content": "Yesterday."},
+            ],
+            company_config={"industry": "professional services"},
+        )
+
+        prompt = mock_llm.invoke.call_args.args[0]
+        self.assertIn("universal customer-support investigation", prompt)
+        self.assertIn("Do not use a fixed checklist", prompt)
+        self.assertIn("information_complete=true", prompt)
+        self.assertNotIn("outer packaging", prompt)
+        self.assertNotIn("duplicate-charge complaint", prompt)
+        self.assertEqual(result["action"], "ADD_DETAIL")
+        self.assertEqual(
+            result["next_question"],
+            "When did you first notice the service stopping?",
+        )
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
