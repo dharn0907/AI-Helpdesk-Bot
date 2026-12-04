@@ -1366,7 +1366,7 @@ def _first_investigation_question(complaint):
     # generic request to explain the same problem again. Ask for the missing
     # facts that help support assess the damage.
     if re.search(
-        r"\b(?:broken\s+into\s+(?:two|2)\s+pieces|broken\s+in\s+half|"
+        r"\b(?:broken\s+into\s+(?:two|2)(?:\s+pieces?)?|broken\s+in\s+half|"
         r"split\s+into\s+(?:two|2)\s+pieces|snapped\s+in\s+two)\b",
         text,
     ):
