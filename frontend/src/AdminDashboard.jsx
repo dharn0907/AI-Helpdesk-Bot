@@ -692,7 +692,7 @@ export default function AdminDashboard({ onBack, session, chatbot }) {
   };
 
   return (
-    <main style={{
+    <main className="company-admin-content" style={{
       minHeight: "100vh",
       background: "#f3f4f6",
       padding: "28px 16px",
@@ -737,7 +737,7 @@ export default function AdminDashboard({ onBack, session, chatbot }) {
           </button>
         </header>
 
-        <section style={{ marginBottom: 26, padding: 20, background: "#fff", border: "1px solid #e5e7eb", borderRadius: 12 }}>
+        <section style={{ marginBottom: 26, padding: 20, background: "#fff", border: "1px solid #e5e7eb", borderRadius: 12 }} id="workspace-overview">
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
             <div>
               <h2 style={{ margin: "0 0 5px", fontSize: 21 }}> {chatbot?.bot_name || "Selected chatbot"} ? Overview</h2>
@@ -763,7 +763,7 @@ export default function AdminDashboard({ onBack, session, chatbot }) {
           {dashboardError && <p style={{ color: "#b91c1c" }}>{dashboardError}</p>}
         </section>
 
-        <section style={{ marginBottom: 26, padding: 20, background: "#fff", border: "1px solid #e5e7eb", borderRadius: 12 }}>
+        <section style={{ marginBottom: 26, padding: 20, background: "#fff", border: "1px solid #e5e7eb", borderRadius: 12 }} id="workspace-conversations">
           <h2 style={{ marginTop: 0 }}>Customer Conversations</h2>
           {conversations.length === 0 && !dashboardLoading ? (
             <p style={{ color: "#6b7280" }}>No conversations found for this chatbot yet.</p>
@@ -802,7 +802,7 @@ export default function AdminDashboard({ onBack, session, chatbot }) {
           )}
         </section>
 
-        <section style={{ marginBottom: 26, padding: 20, background: "#fff", border: "1px solid #e5e7eb", borderRadius: 12 }}>
+        <section style={{ marginBottom: 26, padding: 20, background: "#fff", border: "1px solid #e5e7eb", borderRadius: 12 }} id="workspace-agents">
           <div style={{ marginBottom: 22, padding: 16, background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: 9 }}>
             <h3 style={{ marginTop: 0 }}>Support Agents</h3>
             <form onSubmit={addSupportAgent}
@@ -1023,7 +1023,7 @@ export default function AdminDashboard({ onBack, session, chatbot }) {
                 )}
               </form>
             </section>
-            <section style={{ background: "#ffffff", border: "1px solid #e5e7eb", borderRadius: 10, padding: 20, marginBottom: 18 }}>
+            <section style={{ background: "#ffffff", border: "1px solid #e5e7eb", borderRadius: 10, padding: 20, marginBottom: 18 }} id="workspace-ticket-intake">
               <h2 style={{ fontSize: 19, marginTop: 0 }}>Ticket Information Builder</h2>
               <p style={{ color: "#6b7280", fontSize: 13 }}>Choose what this company's chatbot collects for every ticket and for individual categories. Required fields must be provided. Optional fields are asked conversationally but customers can reply SKIP. Email is not mandatory unless you add it as a required field.</p>
               <h3>Information for every ticket</h3>
