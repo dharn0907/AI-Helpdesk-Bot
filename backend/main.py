@@ -2614,6 +2614,16 @@ def chat(data: dict):
             "that's all", "that is all", "no that's all", "no, that's all",
             "nothing to add", "all good",
         }
+        affirmative_only = choice in {"yes", "y", "yes please", "sure", "of course"}
+        if affirmative_only:
+            return _save_and_return(
+                state, history, user_message,
+                "Of course. What else would you like our support team to know?",
+                ticket_created=False,
+                awaiting_additional_details=True,
+                conversation_status="checking_for_additional_information",
+                response_source="ticket_anything_else_followup",
+            )
         if not no_more_details:
             # Preserve the customer's final addition rather than discarding it
             # or asking them to repeat the original complaint.
