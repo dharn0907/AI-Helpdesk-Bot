@@ -1337,17 +1337,31 @@ def _first_investigation_question(complaint):
         )
 
     if re.search(r"\b(payment|paid|charge|charged|debit|debited|transaction|billing)\b", text):
-        return "Could you briefly explain what happened with your payment?"
+        return (
+            "Thank you for explaining the payment concern. What happened when "
+            "you made the payment, and what result did you expect?"
+        )
     if re.search(r"\b(delivery|shipping|shipment|order|package)\b", text):
-        return "Could you briefly explain what happened with your order or delivery?"
+        return (
+            "I understand this concerns your order or delivery. Could you tell "
+            "me what has happened so far—for example, whether it has shipped, "
+            "is delayed, or has not arrived?"
+        )
     if re.search(r"\b(login|log in|sign in|signin|account|password)\b", text):
         return "What happens when you try to sign in to your account?"
     if re.search(r"\b(refund|reimburse|money back)\b", text):
-        return "Could you tell me what happened with your refund?"
-    if re.search(r"\b(product|device|item|goods)\b", text):
-        return "Could you briefly explain what problem you're experiencing with the product?"
+        return "Could you tell me what happened with your refund and when you requested it?"
+    if re.search(r"\b(product|device|item|goods|laptop|smartphone|headphone)\b", text):
+        return (
+            "I'm sorry you're having trouble with your device. In your own "
+            "words, what is going wrong, and what do you notice when you try "
+            "to use it?"
+        )
 
-    return "Could you briefly explain what happened?"
+    return (
+        "I'm here to help. Could you describe what went wrong and what you "
+        "were trying to do when it happened?"
+    )
 
 
 def _start_ticket_collection(
@@ -1512,6 +1526,28 @@ def _get_ticket_intake_fields(company_id, intent):
                             field["prompt"] = "What phone number can our support team use to contact you?"
                 fields.extend(category_fields)
                 break
+        # An order reference is essential for delivery investigations. Add
+        # it only to delivery-related tickets when the company has not already
+        # configured an equivalent required field for that category.
+        is_delivery_category = normalized_category == "delivery shipping"
+        has_order_reference = any(
+            str(field.get("key") or "").lower() in {
+                "order_id", "order_number", "order_reference"
+            }
+            or "order number" in str(field.get("label") or "").lower()
+            for field in fields
+        )
+        if is_delivery_category and not has_order_reference:
+            fields.append({
+                "key": "order_number",
+                "label": "Order number",
+                "type": "text",
+                "required": True,
+                "prompt": (
+                    "Could you share your order number? Our team needs it "
+                    "to locate the order and investigate the delivery."
+                ),
+            })
         return fields
     finally:
         db.close()
@@ -2568,6 +2604,51 @@ def chat(data: dict):
         pending_ticket["step"] = "additional_details"
         return _finish_ticket_creation(state, history, user_message, session_id, pending_ticket)
 
+    if pending_ticket and current_step == "awaiting_anything_else":
+        choice = re.sub(r"\s+", " ", user_message.strip().lower()).strip(" .,!?")
+        no_more_details = choice in {
+            "no", "n", "nope", "nothing else", "nothing more",
+            "that's all", "that is all", "no that's all", "no, that's all",
+            "nothing to add", "all good",
+        }
+        if not no_more_details:
+            # Preserve the customer's final addition rather than discarding it
+            # or asking them to repeat the original complaint.
+            pending_ticket.setdefault("detail_messages", []).append(
+                user_message.strip()
+            )
+            pending_ticket["additional_details"] = "\n".join(
+                pending_ticket["detail_messages"]
+            )
+            current_summary = (
+                pending_ticket.get("issue_summary")
+                or pending_ticket.get("original_complaint")
+                or ""
+            ).strip()
+            pending_ticket["issue_summary"] = (
+                current_summary + "\nAdditional information: "
+                + user_message.strip()
+            ).strip()
+        summary = (
+            pending_ticket.get("issue_summary")
+            or pending_ticket.get("original_complaint")
+            or ""
+        ).strip()
+        pending_ticket["issue_summary"] = summary
+        pending_ticket["step"] = "awaiting_summary_confirmation"
+        return _save_and_return(
+            state, history, user_message,
+            "Thank you. Here is the summary of your support issue:\n\n"
+            + summary
+            + "\n\nIs this summary accurate? Please reply YES to confirm "
+            "or NO if you would like to make corrections.",
+            ticket_created=False,
+            awaiting_summary_confirmation=True,
+            issue_summary=summary,
+            conversation_status="awaiting_summary_confirmation",
+            response_source="ticket_summary_review",
+        )
+
     if current_step == "awaiting_summary_confirmation":
         choice = user_message.strip().lower()
         choice = choice.strip(" .,!")
@@ -3562,24 +3643,36 @@ def chat(data: dict):
                             conversation_status="domain_clarification_required",
                             response_source="company_domain_validation",
                         )
+                    # Collect required category-specific information (such as
+                    # an order number for delivery complaints) before summary
+                    # review, rather than asking for it after the customer says YES.
+                    missing_required_field = _next_missing_ticket_field(
+                        pending_ticket, state.get("company_id"),
+                        include_optional=False,
+                    )
+                    if missing_required_field:
+                        return _ask_for_ticket_field(
+                            state, history, user_message, pending_ticket,
+                            missing_required_field,
+                        )
+
                     summary = (
                         pending_ticket.get("issue_summary")
                         or pending_ticket.get("original_complaint")
                         or ""
                     ).strip()
                     pending_ticket["issue_summary"] = summary
-                    pending_ticket["step"] = "awaiting_summary_confirmation"
+                    pending_ticket["step"] = "awaiting_anything_else"
                     return _save_and_return(
                         state, history, user_message,
-                        "Thank you. Here is the summary of your support issue:\n\n"
-                        + summary
-                        + "\n\nIs this summary accurate? Please reply YES to confirm "
-                        "or NO if you would like to make corrections.",
+                        "Thank you. I have the key details. Is there anything else "
+                        "you'd like our support team to know before I prepare the "
+                        "summary? If not, reply NO.",
                         ticket_created=False,
-                        awaiting_summary_confirmation=True,
+                        awaiting_additional_details=True,
                         issue_summary=summary,
-                        conversation_status="awaiting_summary_confirmation",
-                        response_source="ticket_summary_review",
+                        conversation_status="checking_for_additional_information",
+                        response_source="ticket_anything_else_check",
                     )
                 elif next_question:
                     normalized_question = " ".join(next_question.lower().split())
