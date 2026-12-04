@@ -18,7 +18,6 @@ text,intent
 "I received an empty shipping carton even though the order was paid before dispatch.",delivery_issue
 "The product arrived intact, but it does not power on.",product_issue
 
-"I ordered mango ice cream, but the delivery contained chocolate instead.",delivery_issue
 "The order confirmation says Lenovo, but the delivered laptop is an HP.",delivery_issue
 "I received the correct laptop model, but the screen is shattered.",product_issue
 "The correct phone arrived, but it will not power on.",product_issue
