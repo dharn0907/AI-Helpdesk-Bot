@@ -1241,10 +1241,15 @@ class TicketConversationTests(unittest.TestCase):
         )
 
         self.assertTrue(result["awaiting_custom_field"])
-        self.assertEqual(
-            state["pending_ticket"]["step"], "collecting_custom_fields"
+        # _ask_for_ticket_field is mocked in this unit test, so it cannot
+        # mutate pending_ticket["step"]; verify the real orchestration contract
+        # by checking that the required field was handed to that helper.
+        self.assertEqual(result["reply"], required_order["prompt"])
+        mock_next_field.assert_called_once_with(
+            state["pending_ticket"],
+            state.get("company_id"),
+            include_optional=False,
         )
-        mock_next_field.assert_called_once()
         mock_ask.assert_called_once()
         self.assertEqual(mock_ask.call_args.args[-1]["key"], "order_number")
 
