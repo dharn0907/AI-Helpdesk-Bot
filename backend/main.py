@@ -2993,34 +2993,29 @@ def chat(data: dict):
                 conversation_status="collecting_additional_details",
             )
 
-        # A human was requested before the customer described the issue.
+        # A request for help or the phrase "I have a problem" is not
+        # the complaint itself. Ask for the actual event first; do not run
+        # domain validation or request contact details against a vague phrase.
         if (
             not pending_ticket.get("original_complaint")
             and not pending_ticket.get("detail_messages")
             and not pending_ticket.get("additional_details")
         ):
-            domain_result = _check_company_domain(user_message, history, state.get("company_id"))
-            domain_decision = domain_result.get("decision", "UNCERTAIN")
-            print("COMPANY DOMAIN DECISION:", domain_decision, domain_result.get("reason", ""))
-
-            if domain_decision == "OUT_OF_DOMAIN":
-                state.pop("pending_ticket", None)
-                return _save_and_return(
-                    state, history, user_message, _domain_rejection_message(),
-                    ticket_created=False,
-                    conversation_status="out_of_domain",
-                    response_source="company_domain_validation",
-                )
-
-            if domain_decision == "UNCERTAIN":
+            normalized_opening = re.sub(r"\s+", " ", user_message.lower()).strip(" .,!?")
+            vague_openings = {
+                "i have a problem", "i have some problem", "i have a few problems",
+                "i have some problems", "i have an issue", "i have some issues",
+                "i need help", "i need some help", "i need assistance",
+                "i have trouble", "there is a problem", "there is an issue",
+            }
+            if normalized_opening in vague_openings or len(normalized_opening.split()) <= 4:
                 return _save_and_return(
                     state, history, user_message,
-                    "I couldn't confirm that this issue relates to the company's services. "
-                    "Could you explain how it connects to the company's website, "
-                    "products, or services?",
+                    "I'm happy to help. What exactly happened with the product, order, or service?",
                     ticket_created=False,
-                    conversation_status="domain_clarification_required",
-                    response_source="company_domain_validation",
+                    awaiting_issue_details=True,
+                    conversation_status="clarifying_support_issue",
+                    response_source="vague_issue_clarification",
                 )
 
             pending_ticket["original_complaint"] = user_message
@@ -3413,6 +3408,47 @@ def chat(data: dict):
                 asked_questions = pending_ticket.setdefault("asked_questions", [])
 
                 if pending_ticket["information_complete"]:
+                    # Validate the complete, investigated complaint before
+                    # inviting summary review. This prevents unrelated products
+                    # (for example, cake complaints for an electronics company)
+                    # from progressing into ticket creation.
+                    complete_domain_text = "\\n".join(
+                        part for part in [
+                            str(pending_ticket.get("original_complaint") or "").strip(),
+                            str(pending_ticket.get("additional_details") or "").strip(),
+                            str(pending_ticket.get("issue_summary") or "").strip(),
+                        ] if part
+                    )
+                    domain_result = _check_company_domain(
+                        complete_domain_text, history, state.get("company_id")
+                    )
+                    domain_decision = domain_result.get("decision", "UNCERTAIN")
+                    print(
+                        "PRE-SUMMARY COMPANY DOMAIN VALIDATION:",
+                        domain_decision,
+                        domain_result.get("reason", ""),
+                    )
+                    if domain_decision == "OUT_OF_DOMAIN":
+                        state.pop("pending_ticket", None)
+                        state["issue_messages"] = []
+                        state["last_customer_complaint"] = ""
+                        return _save_and_return(
+                            state, history, user_message,
+                            _domain_rejection_message(),
+                            ticket_created=False,
+                            conversation_status="out_of_domain",
+                            response_source="company_domain_validation",
+                        )
+                    if domain_decision == "UNCERTAIN":
+                        pending_ticket["information_complete"] = False
+                        return _save_and_return(
+                            state, history, user_message,
+                            "I need to confirm which company product or service this concerns. Could you identify the product or service involved?",
+                            ticket_created=False,
+                            awaiting_additional_details=True,
+                            conversation_status="domain_clarification_required",
+                            response_source="company_domain_validation",
+                        )
                     reply = (
                         "Thank you for sharing these details. I have gathered "
                         "the information needed to prepare a support summary. "
