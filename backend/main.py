@@ -3028,7 +3028,7 @@ def chat(data: dict):
             "",
         )
         order_id_was_requested = bool(re.search(
-            r"\\b(order\\s*(?:id|number|no\\.?|reference)|"
+            r"\b(order\\s*(?:id|number|no\\.?|reference)|"
             r"share your order|provide your order)\\b",
             last_assistant_for_order_id,
             re.IGNORECASE,
@@ -3037,7 +3037,7 @@ def chat(data: dict):
         looks_like_order_id = bool(re.fullmatch(
             r"[A-Za-z0-9][A-Za-z0-9_/-]{4,49}",
             normalized_order_id,
-        )) and bool(re.search(r"\\d", normalized_order_id))
+        )) and bool(re.search(r"\d", normalized_order_id))
         if (
             current_step == "additional_details"
             and order_id_was_requested
@@ -3050,14 +3050,14 @@ def chat(data: dict):
             pending_ticket["detail_messages"].append(
                 "Order number: " + normalized_order_id
             )
-            pending_ticket["additional_details"] = "\\n".join(
+            pending_ticket["additional_details"] = "\n".join(
                 pending_ticket["detail_messages"]
             )
             pending_ticket["last_collected_field"] = "order_number"
             original = (
                 pending_ticket.get("original_complaint") or ""
             ).lower()
-            if re.search(r"\\b(damaged|broken|cracked|shattered)\\b", original):
+            if re.search(r"\b(damaged|broken|cracked|shattered)\\b", original):
                 next_prompt = (
                     "Thank you. I've noted the order number. Was the laptop "
                     "already damaged when the package arrived, and was the "
