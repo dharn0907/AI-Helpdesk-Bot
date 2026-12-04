@@ -4297,6 +4297,16 @@ def chat(data: dict):
         "i have some issues",
         "i have a problem",
         "i have some problem",
+        "i need help",
+        "i need some help",
+        "need help",
+        "need some help",
+        "i want help",
+        "i want some help",
+        "can you help me",
+        "could you help me",
+        "please help me",
+        "help me",
         "there is an issue",
         "there is a problem",
         "i am facing an issue",
@@ -4319,6 +4329,11 @@ def chat(data: dict):
         and (
             normalized_issue_message in generic_issue_statements
             or normalized_issue_message in {
+                "i have some help",
+                "i need assistance",
+                "i need some assistance",
+                "i require help",
+                "i require some help",
                 "i have some problems",
                 "i have problems",
                 "i have a few problems",
