@@ -4784,9 +4784,25 @@ def chat(data: dict):
                         "Please describe what happens when you try to use it."
                     )
                 else:
+                    company_config = _get_active_company_config(
+                        state.get("company_id")
+                    ) or {}
+                    configured_scope = str(
+                        company_config.get("what_this_bot_helps_with") or ""
+                    )
+                    scope_product_match = re.search(
+                        r"\\b([A-Za-z][A-Za-z -]{1,35}?)\\s+products?\\b",
+                        configured_scope,
+                        re.IGNORECASE,
+                    )
+                    scope_product = (
+                        f"{scope_product_match.group(1).strip().lower()} product"
+                        if scope_product_match
+                        else "product or service"
+                    )
                     clarification_reply = (
                         "Thanks for letting me know you placed an order. "
-                        "Which product is it, and what issue are you experiencing?"
+                        f"Which {scope_product} is it, and what issue are you experiencing?"
                     )
             else:
                 clarification_reply = (
