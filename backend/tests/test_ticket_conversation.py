@@ -1076,6 +1076,30 @@ class TicketConversationTests(unittest.TestCase):
         self.assertNotIn("pending_ticket", state)
         self.assertIn("which product", result["reply"].lower())
 
+    @patch("main._check_company_domain")
+    def test_new_unrelated_problem_does_not_get_wrong_order_followup(
+        self, mock_domain
+    ):
+        mock_domain.return_value = {
+            "decision": "UNCERTAIN",
+            "reason": "The customer has not identified the electronics product or issue.",
+        }
+        state = main.conversation_states[self.session_id]
+        state.pop("pending_ticket", None)
+        state["issue_messages"] = []
+        state.pop("awaiting_issue_details", None)
+
+        result = self.send_message("I have another problem.")
+
+        self.assertEqual(
+            result["conversation_status"],
+            "domain_clarification_required",
+        )
+        self.assertFalse(result["ticket_created"])
+        self.assertNotIn("pending_ticket", state)
+        self.assertIn("which electronics product", result["reply"].lower())
+        self.assertNotIn("which exact product did you order", result["reply"].lower())
+
     @patch("services.llm_service.conversation_llm")
     def test_company_domain_validator_returns_structured_out_of_domain_result(
         self, mock_llm
