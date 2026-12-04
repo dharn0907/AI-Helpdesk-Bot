@@ -4686,14 +4686,25 @@ def chat(data: dict):
                 normalized_turn,
             ))
             if purchase_only:
-                # The customer has already identified the product/order.
-                # Do not ask them to identify it again; ask only for the issue.
-                clarification_reply = (
-                    "Thanks, I understand the product is a laptop or another "
-                    "device you recently ordered. What is going wrong with it? "
-                    "For example, is it damaged, not powering on, or showing "
-                    "an error?"
+                # Preserve a product type already supplied by the customer.
+                # Ask for the issue, not for the product name a second time.
+                product_match = re.search(
+                    r"\b(laptops?|smartphones?|phones?|headphones?|earbuds?|"
+                    r"tablets?|televisions?|tvs?|accessories?)\b",
+                    normalized_turn,
                 )
+                if product_match:
+                    identified_product = product_match.group(1)
+                    clarification_reply = (
+                        f"Thanks, I understand you're referring to your "
+                        f"{identified_product}. What is wrong with it? "
+                        "Please describe what happens when you try to use it."
+                    )
+                else:
+                    clarification_reply = (
+                        "Thanks for letting me know you placed an order. "
+                        "Which product is it, and what issue are you experiencing?"
+                    )
             else:
                 clarification_reply = (
                     "I want to make sure I understand which product this concerns. "
