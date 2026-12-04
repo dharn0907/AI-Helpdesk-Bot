@@ -1455,5 +1455,119 @@ class TicketConversationTests(unittest.TestCase):
         self.assertIn("order confirmation", result["reply"].lower())
         self.assertNotIn("awaiting_summary_confirmation", result)
 
+
+    @patch("main.SessionLocal")
+    def test_order_field_configured_under_delivery_applies_to_purchased_damaged_product(
+        self, mock_session_local
+    ):
+        configured_order_field = {
+            "key": "order_number",
+            "label": "Order Number",
+            "type": "text",
+            "required": True,
+            "prompt": "Could you provide your order number?",
+        }
+        row = SimpleNamespace(configuration={
+            "global_fields": [{
+                "key": "email", "label": "Email", "type": "email",
+                "required": True, "prompt": "Email?",
+            }],
+            "categories": [{
+                "key": "delivery_shipping",
+                "label": "Delivery / Shipping",
+                "fields": [configured_order_field],
+            }],
+        })
+        db = MagicMock()
+        db.query.return_value.filter.return_value.first.return_value = row
+        mock_session_local.return_value = db
+
+        fields = main._get_ticket_intake_fields(
+            202,
+            "PRODUCT_ISSUE",
+            "I bought a laptop and it arrived damaged.",
+        )
+
+        order_field = next(
+            field for field in fields if field.get("key") == "order_number"
+        )
+        self.assertTrue(order_field["required"])
+        self.assertEqual(order_field["prompt"], configured_order_field["prompt"])
+
+    @patch("main.interpret_ticket_message")
+    def test_severe_laptop_damage_requires_distinct_diagnostic_followups(
+        self, mock_interpret
+    ):
+        pending = main.conversation_states[self.session_id]["pending_ticket"]
+        pending.update({
+            "original_complaint": "The laptop I ordered is broken into two pieces.",
+            "issue_summary": "The laptop I ordered is broken into two pieces.",
+            "additional_details": "",
+            "detail_messages": [],
+            "asked_questions": [],
+            "step": "additional_details",
+        })
+        mock_interpret.return_value = {
+            "action": "ADD_DETAIL",
+            "confidence": 0.95,
+            "relevant_details": "The laptop is damaged.",
+            "issue_summary": "The ordered laptop is broken into two pieces.",
+            "missing_information": [],
+            "next_question": "",
+            "information_complete": True,
+            "needs_clarification": False,
+            "clarification_question": "",
+        }
+
+        first = self.send_message("No, it is damaged.")
+        self.assertFalse(first["ticket_created"])
+        self.assertIn("which parts", first["reply"].lower())
+        self.assertNotIn("awaiting_summary_confirmation", first)
+
+        mock_interpret.return_value = {
+            "action": "ADD_DETAIL",
+            "confidence": 0.95,
+            "relevant_details": (
+                "The screen and hinge have separated and it will not power on."
+            ),
+            "issue_summary": (
+                "The ordered laptop is broken into two pieces; the screen and "
+                "hinge have separated and it will not power on."
+            ),
+            "missing_information": [],
+            "next_question": "",
+            "information_complete": True,
+            "needs_clarification": False,
+            "clarification_question": "",
+        }
+        second = self.send_message(
+            "The screen and hinge have separated and it will not power on."
+        )
+        self.assertFalse(second["ticket_created"])
+        self.assertIn("delivered", second["reply"].lower())
+        self.assertNotIn("awaiting_summary_confirmation", second)
+
+    def test_invalid_investigation_json_preserves_customer_answer(self):
+        from services import ticket_conversation_service as service
+
+        response = SimpleNamespace(content="This is not valid JSON")
+        with patch.object(service.conversation_llm, "invoke", return_value=response):
+            result = service.interpret_ticket_message(
+                customer_message="The screen is cracked.",
+                pending_ticket={
+                    "original_complaint": "My laptop arrived damaged.",
+                    "additional_details": "",
+                    "issue_summary": "My laptop arrived damaged.",
+                },
+                conversation_history=[
+                    {"role": "assistant", "content": "Which part is damaged?"}
+                ],
+            )
+
+        self.assertEqual(result["action"], "ADD_DETAIL")
+        self.assertEqual(result["relevant_details"], "The screen is cracked.")
+        self.assertFalse(result["needs_clarification"])
+        self.assertFalse(result["information_complete"])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
