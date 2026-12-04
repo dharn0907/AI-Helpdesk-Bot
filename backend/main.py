@@ -3168,16 +3168,16 @@ def chat(data: dict):
                 "",
             ).casefold()
             detail_request_patterns = (
-                r"\\b(describe|explain|tell me|share|elaborate)\\b.{0,100}\\b(problem|issue|happened|experiencing|details|help)\\b",
-                r"\\bwhat happened\\b",
-                r"\\bmore about (the )?(problem|issue)\\b",
+                r"\b(describe|explain|tell me|share|elaborate)\\b.{0,100}\\b(problem|issue|happened|experiencing|details|help)\\b",
+                r"\bwhat happened\\b",
+                r"\bmore about (the )?(problem|issue)\\b",
             )
             was_asked_for_issue_details = any(
                 re.search(pattern, last_assistant_message)
                 for pattern in detail_request_patterns
             )
             is_short_social_or_control_message = bool(re.fullmatch(
-                r"\\s*(hi|hello|hey|thanks|thank you|okay|ok|cancel|stop|pause|yes|no)\\s*[.!?]*\\s*",
+                r"\s*(hi|hello|hey|thanks|thank you|okay|ok|cancel|stop|pause|yes|no)\\s*[.!?]*\\s*",
                 user_message,
                 re.IGNORECASE,
             ))
