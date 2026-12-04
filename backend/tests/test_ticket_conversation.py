@@ -935,7 +935,7 @@ class TicketConversationTests(unittest.TestCase):
                 "I ordered a product but received another",
             ],
         )
-        self.assertIn("what product is causing the issue", third["reply"].lower())
+        self.assertIn("which product is it", third["reply"].lower())
         self.assertFalse(third["ticket_created"])
         self.assertNotIn("pending_ticket", state)
         self.assertIn(
