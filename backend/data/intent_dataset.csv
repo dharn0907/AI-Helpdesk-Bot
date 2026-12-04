@@ -1260,7 +1260,6 @@ The payment did not go through when I tried to place my order,payment_issue
 "My wallet balance was reduced during checkout, but the payment failed.",payment_issue
 "I need help correcting a duplicate charge for the same purchase.",payment_issue
 "The transaction is unsuccessful even though I have sufficient funds.",payment_issue
-"I ordered a strawberry ice cream but the delivery contained vanilla instead.",delivery_issue
 "I ordered a Lenovo laptop but the package contained an HP laptop.",delivery_issue
 "The item delivered is a different model from the one shown on my order confirmation.",delivery_issue
 "I ordered a blue shirt but received a red shirt.",delivery_issue
@@ -1270,7 +1269,6 @@ The payment did not go through when I tried to place my order,payment_issue
 "I received a different phone model from the one I paid for.",delivery_issue
 "The package arrived, but the product inside is not the item I selected at checkout.",delivery_issue
 "I ordered a vegetarian meal but the delivered order was a non-vegetarian meal.",delivery_issue
-"I received vanilla ice cream instead of the strawberry flavour I ordered.",delivery_issue
 "The shipment contains the wrong brand and model compared with my confirmed order.",delivery_issue
 "My order was delivered to me, but it contains a completely different product.",delivery_issue
 "The parcel has the wrong colour and variant from the order I placed.",delivery_issue
