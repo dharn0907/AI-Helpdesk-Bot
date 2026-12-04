@@ -3204,158 +3204,8 @@ def chat(data: dict):
                     "to an explicit issue-description question."
                 )
 
-        # A short time expression can directly answer when an active
-        # complaint occurred. Accept it as a detail instead of asking
-        # the customer to explain the same information again.
-        message_lower = user_message.lower().strip()
-        time_detail_pattern = (
-            r"\b(yesterday|today|this morning|this afternoon|"
-            r"this evening|last night|last evening|last week|"
-            r"this week|a few minutes ago|few minutes ago|"
-            r"an hour ago|hours ago|days ago|weeks ago|"
-            r"on monday|on tuesday|on wednesday|on thursday|"
-            r"on friday|on saturday|on sunday)\b"
-        )
-        if (
-            action == "UNCERTAIN"
-            and pending_ticket.get("original_complaint")
-            and re.search(time_detail_pattern, message_lower)
-        ):
-            action = "ADD_DETAIL"
-            confidence = max(float(confidence or 0.0), 0.70)
-            interpretation["action"] = action
-            interpretation["confidence"] = confidence
-            interpretation["relevant_details"] = user_message.strip()
-            interpretation["needs_clarification"] = False
-            interpretation["clarification_question"] = ""
-            if not interpretation.get("issue_summary"):
-                interpretation["issue_summary"] = (
-                    pending_ticket.get("issue_summary")
-                    or pending_ticket.get("original_complaint", "")
-                )
-            print(
-                "TICKET DETAIL RECOVERY: accepted time-related detail:",
-                user_message,
-            )
-
-        # Recover clear customer-reported symptoms when Gemini
-        # returns low confidence. Preserve genuine ambiguity.
-        if confidence < 0.65 and action == "UNCERTAIN":
-            message_lower = user_message.lower().strip()
-
-            payment_words = (
-                "payment", "paid", "charge", "charged", "cherged",
-                "debit", "debited", "deduct", "deducted", "money",
-                "transaction", "amount", "billing"
-            )
-            clear_symptoms = (
-                "twice", "double", "failed", "failure", "declined",
-                "deducted", "debited", "not received", "missing",
-                "not working", "doesn't work", "does not work",
-                "error", "unable", "cannot", "can't", "broken",
-                "damaged", "delayed", "not credited"
-            )
-
-            is_clear_payment_detail = (
-                any(word in message_lower for word in payment_words)
-                and any(word in message_lower for word in clear_symptoms)
-            )
-
-            if is_clear_payment_detail:
-                action = "ADD_DETAIL"
-                confidence = 0.70
-                interpretation["action"] = "ADD_DETAIL"
-                interpretation["confidence"] = confidence
-                interpretation["relevant_details"] = user_message.strip()
-                interpretation["needs_clarification"] = False
-                interpretation["clarification_question"] = ""
-
-                if not interpretation.get("issue_summary"):
-                    interpretation["issue_summary"] = (
-                        pending_ticket.get("issue_summary")
-                        or pending_ticket.get("original_complaint", "")
-                    )
-
-                print(
-                    "TICKET DETAIL RECOVERY: accepted clear payment symptom:",
-                    user_message
-                )
-            else:
-                action = "UNCERTAIN"
-
-        # Focused recovery for a duplicate-charge complaint. This runs
-        # regardless of Gemini confidence so short, clear answers such
-        # as "charged two times" never fall through to generic chat.
-        normalized_payment_text = re.sub(
-            r"\s+", " ", user_message.lower()
-        ).strip()
-        duplicate_charge = (
-            any(term in normalized_payment_text for term in (
-                "charged twice", "charged two times", "charged 2 times",
-                "charged double", "charged more than once",
-                "debited twice", "debited two times", "debited 2 times",
-                "deducted twice", "deducted two times",
-                "deducted 2 times", "money taken twice",
-                "charged me twice", "billed twice",
-            ))
-            or (
-                any(term in normalized_payment_text for term in (
-                    "two times", "2 times", "twice", "double",
-                ))
-                and any(term in normalized_payment_text for term in (
-                    "charged", "charge", "debited", "deducted",
-                    "payment", "billed",
-                ))
-            )
-        )
-        print(
-            "DUPLICATE PAYMENT TRACE:",
-            {
-                "message": user_message,
-                "matched": duplicate_charge,
-                "has_original_complaint": bool(
-                    pending_ticket.get("original_complaint")
-                ),
-                "has_issue_summary": bool(
-                    pending_ticket.get("issue_summary")
-                ),
-                "pending_step": pending_ticket.get("step"),
-            },
-        )
-        if duplicate_charge:
-            if not pending_ticket.get("original_complaint"):
-                pending_ticket["original_complaint"] = (
-                    pending_ticket.get("issue_summary")
-                    or "Customer reports a payment issue."
-                )
-            action = "ADD_DETAIL"
-            interpretation["action"] = "ADD_DETAIL"
-            interpretation["confidence"] = max(
-                float(interpretation.get("confidence") or 0.0), 0.85
-            )
-            interpretation["relevant_details"] = user_message.strip()
-            interpretation["needs_clarification"] = False
-            interpretation["clarification_question"] = ""
-            interpretation["information_complete"] = False
-            interpretation["missing_information"] = [
-                "whether both charges were actually deducted",
-                "whether one order or two orders were created",
-                "transaction date or reference, if available",
-            ]
-            interpretation["next_question"] = (
-                "Were both amounts actually deducted from your bank "
-                "or payment account, and did you receive one order "
-                "confirmation or two?"
-            )
-            interpretation["issue_summary"] = (
-                (interpretation.get("issue_summary") or "").strip()
-                or pending_ticket.get("issue_summary")
-                or pending_ticket.get("original_complaint", "")
-            )
-            print(
-                "DUPLICATE PAYMENT INVESTIGATION: targeted follow-up selected"
-            )
-
+        # The investigation model owns semantic interpretation and follow-up planning.
+        # Keep deterministic code limited to workflow safety and state integrity.
 
         # A semantic correction may need clarification even when the model
         # does not populate a contradiction list. Keep the active ticket state
@@ -3498,17 +3348,17 @@ def chat(data: dict):
                         asked_questions.append(next_question)
                     else:
                         reply = (
-                            "Thank you for that information. Is there another detail about the issue "
-                            "that may help our support team investigate? When you have "
-                            "finished sharing the details, let me know and I will prepare "
-                            "a summary for your review."
+                            "Thank you for that information. I am reviewing the details "
+                            "already provided so we can avoid asking you to repeat anything. "
+                            "Please share any remaining material information, or let me know "
+                            "when you would like to review the summary."
                         )
 
                 elif pending_ticket["information_complete"]:
                     reply = (
-                        "Thank you for providing those details. When you have finished "
-                        "sharing the information, let me know and I will prepare "
-                        "a summary of your issue for your review."
+                        "Thank you for sharing these details. I have gathered the "
+                        "information needed to prepare a support summary. When you are "
+                        "ready, I can present it for your review."
                     )
 
                 else:
