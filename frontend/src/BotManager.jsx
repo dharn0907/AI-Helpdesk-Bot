@@ -4,7 +4,7 @@ import {
 } from "react-router-dom";
 import {
   LayoutDashboard, MessagesSquare, Ticket, Users, Mail, ClipboardList,
-  Clock3, Send, SlidersHorizontal, BookOpen, Bot, ArrowLeft, Sparkles
+  Clock3, Send, SlidersHorizontal, BookOpen, Bot, ArrowLeft
 } from "lucide-react";
 import AdminDashboard from "./AdminDashboard";
 import TestBot from "./TestBot";
@@ -174,7 +174,7 @@ function BotLibrary({ bots, loading, error, session, onCreate }) {
           )}
         </div>
         <div className="bot-library-aside">
-          <div className="bot-library-aside-orb"><Sparkles size={28} /></div>
+          <div className="bot-library-aside-orb"><Bot size={28} /></div>
           <span>YOUR AI WORKSPACE</span>
           <h2>Build, configure and test in one place.</h2>
           <p>Manage your assistant, connect company knowledge and test real responses in a dedicated full-screen preview.</p>
