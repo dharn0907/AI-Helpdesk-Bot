@@ -4312,27 +4312,6 @@ def chat(data: dict):
         print("POLICY QUESTION ROUTING OVERRIDE: Ticket KB; no ticket intake")
 
 
-    # The universal classifier decides the conversation route. This optional
-    # domain-neutral subtype model only enriches genuine business enquiries.
-    business_intent_result = None
-    if category == "PRODUCT_ENQUIRY":
-        try:
-            from services.business_intent_service import classify_business_intent
-
-            business_intent_result = classify_business_intent(user_message)
-            print(
-                "BUSINESS ENQUIRY SUBTYPE:",
-                business_intent_result.get("intent"),
-                "CONFIDENCE:",
-                business_intent_result.get("confidence"),
-            )
-        except Exception as exc:
-            # A supporting classifier must never make the main chatbot unavailable.
-            print(f"Business-intent classification unavailable: {exc}")
-            business_intent_result = None
-
-    print("FINAL ROUTING CATEGORY:", category)
-
     # A vague request for help starts a clarification flow regardless of
     # which broad intent label the classifiers assign (including PRODUCT_ENQUIRY).
     normalized_issue_message = re.sub(
@@ -4366,6 +4345,28 @@ def chat(data: dict):
             conversation_status="clarifying_support_issue",
             response_source="vague_issue_clarification",
         )
+
+
+    # The universal classifier decides the conversation route. This optional
+    # domain-neutral subtype model only enriches genuine business enquiries.
+    business_intent_result = None
+    if category == "PRODUCT_ENQUIRY":
+        try:
+            from services.business_intent_service import classify_business_intent
+
+            business_intent_result = classify_business_intent(user_message)
+            print(
+                "BUSINESS ENQUIRY SUBTYPE:",
+                business_intent_result.get("intent"),
+                "CONFIDENCE:",
+                business_intent_result.get("confidence"),
+            )
+        except Exception as exc:
+            # A supporting classifier must never make the main chatbot unavailable.
+            print(f"Business-intent classification unavailable: {exc}")
+            business_intent_result = None
+
+    print("FINAL ROUTING CATEGORY:", category)
 
     # Continue the same clarification instead of restarting domain validation
     # or losing earlier customer messages on each turn.
