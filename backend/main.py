@@ -1425,15 +1425,20 @@ def _start_ticket_collection(
         "step": "additional_details",
         "custom_fields": existing_pending.get("custom_fields", {}),
     }
-    # Collect company-configured required contact fields at the beginning
-    # of ticket intake, before asking the customer to describe the issue.
-    first_global_field = _next_missing_global_ticket_field(
-        state["pending_ticket"], state.get("company_id")
+    # Collect every company-configured required field as soon as the
+    # complaint intent is known. This includes category-specific fields
+    # (for example, an order number for Delivery / Shipping), not just
+    # global contact fields.
+    first_required_field = _next_missing_ticket_field(
+        state["pending_ticket"],
+        state.get("company_id"),
+        include_optional=False,
     )
-    if first_global_field:
+    if first_required_field:
         state["pending_ticket"]["intake_stage"] = "initial_contact"
         return _ask_for_ticket_field(
-            state, history, user_message, state["pending_ticket"], first_global_field
+            state, history, user_message,
+            state["pending_ticket"], first_required_field,
         )
     return _save_and_return(
         state,
@@ -2862,15 +2867,29 @@ def chat(data: dict):
             state["customer_email"] = email
 
             if escalation_count >= 3:
-                # Repeated requests for a person do not bypass issue review.
+                # Mark the handoff as human-only, but keep the normal issue
+                # investigation and explicit summary confirmation safeguards.
                 pending_ticket["human_support_requested"] = True
                 pending_ticket["intervention"] = "HUMAN_ONLY"
                 pending_ticket["intervention_confidence"] = 1.0
-
-            reply = (
-                "Of course. I can arrange that. Could you briefly describe "
-                "what you need help with so the team knows how best to assist?"
-            )
+                state["human_escalation_triggered"] = True
+                reply = (
+                    "I understand that you want a member of our team to help. "
+                    "I'll prepare this for human support. First, what happened "
+                    "with the product or service, and what would you like the "
+                    "team to help resolve?"
+                )
+            elif escalation_count == 2:
+                reply = (
+                    "I can help arrange human support. To make sure the right "
+                    "person can assist, could you describe the problem you're "
+                    "experiencing?"
+                )
+            else:
+                reply = (
+                    "Of course. What happened with the product, order, or "
+                    "service? I'll use that to prepare the support request."
+                )
             return _save_and_return(
                 state, history, user_message, reply,
                 ticket_created=False,
@@ -3133,23 +3152,57 @@ def chat(data: dict):
             state["customer_email"] = email
 
             if escalation_count >= 3:
-                # Repeated requests for a person do not bypass investigation
-                # or count as confirmation of the issue summary.
+                # The third explicit request confirms the customer's preference
+                # for human support. Keep the issue open for investigation and
+                # summary confirmation; do not reveal the internal threshold.
                 pending_ticket["human_support_requested"] = True
                 pending_ticket["intervention"] = "HUMAN_ONLY"
                 pending_ticket["intervention_confidence"] = 1.0
-
-            # Keep the internal escalation threshold invisible to the customer.
-            # Guide the conversation naturally toward the information the agent needs.
-            if escalation_count == 1:
+                state["human_escalation_triggered"] = True
+                try:
+                    handoff_question = generate_llm_response(
+                        customer_message=user_message,
+                        intent="customer_issue",
+                        context=(
+                            "The customer has explicitly reiterated that they "
+                            "want human support. Confirm that the request will "
+                            "be prepared for the human support team. Then ask "
+                            "exactly ONE new, specific diagnostic question that "
+                            "will help the team investigate the existing issue. "
+                            "Use the original complaint, collected details, and "
+                            "questions already asked. Do not repeat any earlier "
+                            "question, do not ask the customer to explain the "
+                            "whole issue again, and do not mention counts or "
+                            "internal escalation rules. Do not claim a ticket "
+                            "has already been created.\n"
+                            f"Original complaint: {pending_ticket.get('original_complaint', '')}\n"
+                            f"Collected details: {pending_ticket.get('additional_details', '')}\n"
+                            f"Questions already asked: {pending_ticket.get('asked_questions', [])}"
+                        ),
+                        conversation_history=history,
+                        company_id=state.get("company_id"),
+                        knowledge_type="ticket",
+                    )
+                    reply = (handoff_question or "").strip()
+                    if not reply or "?" not in reply:
+                        raise ValueError("No useful diagnostic question returned")
+                except Exception as exc:
+                    print(f"Human handoff follow-up generation failed: {exc}")
+                    reply = (
+                        "I'll prepare this for our human support team. "
+                        "What did you notice immediately before the problem "
+                        "started, and has anything changed since then?"
+                    )
+                pending_ticket.setdefault("asked_questions", []).append(reply)
+            elif escalation_count == 2:
                 reply = (
-                    "Of course. Could you briefly tell me what's happening? "
-                    "That will help our support team understand how to assist you."
+                    "I can help arrange that. What is the main difficulty "
+                    "you're experiencing with the product or service?"
                 )
             else:
                 reply = (
-                    "Certainly. I can help with that. What problem are you "
-                    "experiencing, and when did it start?"
+                    "Of course. I can help prepare a request for our support "
+                    "team. What happened with the product or service?"
                 )
             return _save_and_return(
                 state, history, user_message, reply,
@@ -3853,6 +3906,14 @@ def chat(data: dict):
                             "that is still missing, or let me know when you would like "
                             "to review the support summary."
                         )
+
+                if "?" in reply:
+                    normalized_reply = " ".join(reply.casefold().split())
+                    if not any(
+                        " ".join(str(question).casefold().split()) == normalized_reply
+                        for question in asked_questions
+                    ):
+                        asked_questions.append(reply)
 
                 return _save_and_return(
                     state,
