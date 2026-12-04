@@ -3335,31 +3335,33 @@ def chat(data: dict):
                                     # Prefer a new follow-up question that has not been asked before.
                 asked_questions = pending_ticket.setdefault("asked_questions", [])
 
-                if next_question:
-                    normalized_question = " ".join(next_question.lower().split())
-
-                    already_asked = any(
-                        " ".join(str(q).lower().split()) == normalized_question
-                        for q in asked_questions
+                if pending_ticket["information_complete"]:
+                    reply = (
+                        "Thank you for sharing these details. I have gathered "
+                        "the information needed to prepare a support summary. "
+                        "When you are ready, I can present it for your review."
                     )
-
+                elif next_question:
+                    normalized_question = " ".join(next_question.lower().split())
+                    already_asked = any(
+                        " ".join(str(question).lower().split()) == normalized_question
+                        for question in asked_questions
+                    )
                     if not already_asked:
                         reply = next_question
                         asked_questions.append(next_question)
+                    elif missing_information:
+                        missing_detail = str(missing_information[0]).strip().rstrip(" .?")
+                        reply = (
+                            "To help our support team assess this accurately, "
+                            f"could you clarify {missing_detail}?"
+                        )
                     else:
                         reply = (
-                            "Thank you for that information. I am reviewing the details "
-                            "already provided so we can avoid asking you to repeat anything. "
-                            "Please share any remaining material information, or let me know "
-                            "when you would like to review the summary."
+                            "I have reviewed the details already provided. "
+                            "Could you share the most important remaining fact "
+                            "that would help the support team investigate?"
                         )
-
-                elif pending_ticket["information_complete"]:
-                    reply = (
-                        "Thank you for sharing these details. I have gathered the "
-                        "information needed to prepare a support summary. When you are "
-                        "ready, I can present it for your review."
-                    )
 
                 else:
                     try:
@@ -3400,10 +3402,10 @@ def chat(data: dict):
                             f"Conversational response generation failed: {exc}"
                         )
                         reply = (
-                            "Thank you for sharing that information. Is there anything else "
-                            "you would like our support team to know? When you have "
-                            "finished, let me know and I will prepare a summary "
-                            "for your review."
+                            "Thank you for sharing that information. I have recorded "
+                            "the details provided. Please share any material information "
+                            "that is still missing, or let me know when you would like "
+                            "to review the support summary."
                         )
 
                 return _save_and_return(
@@ -3478,8 +3480,8 @@ def chat(data: dict):
         if action == "GREETING":
             reply = (
                 "Of course. We can continue with your support request. "
-                "Please share any remaining details. When you have finished, "
-                "let me know and I will prepare a summary for your review."
+                "Please share any additional information that may help us "
+                "understand or investigate the issue."
             )
 
             return _save_and_return(
