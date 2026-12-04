@@ -1505,8 +1505,10 @@ class TicketConversationTests(unittest.TestCase):
             "additional_details": "",
             "detail_messages": [],
             "asked_questions": [],
+            "customer_email": "customer@example.com",
             "step": "additional_details",
         })
+        main.conversation_states[self.session_id]["customer_email"] = "customer@example.com"
         mock_interpret.return_value = {
             "action": "ADD_DETAIL",
             "confidence": 0.95,
