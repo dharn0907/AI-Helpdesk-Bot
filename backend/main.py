@@ -3498,17 +3498,17 @@ def chat(data: dict):
                         asked_questions.append(next_question)
                     else:
                         reply = (
-                            "Thanks, I've recorded that detail. "
-                            "If you have anything else to add, please share it. "
-                            "Otherwise, say 'I'm done' and I'll prepare the issue summary."
+                            "Thank you for that information. Is there another detail about the issue "
+                            "that may help our support team investigate? When you have "
+                            "finished sharing the details, let me know and I will prepare "
+                            "a summary for your review."
                         )
 
                 elif pending_ticket["information_complete"]:
                     reply = (
-                        "Thank you. I have the information needed "
-                        "to understand your issue. You can say "
-                        "'I'm done' when you're ready to review "
-                        "the summary."
+                        "Thank you for providing those details. When you have finished "
+                        "sharing the information, let me know and I will prepare "
+                        "a summary of your issue for your review."
                     )
 
                 else:
@@ -3550,9 +3550,10 @@ def chat(data: dict):
                             f"Conversational response generation failed: {exc}"
                         )
                         reply = (
-                            "I've added that information. Is there "
-                            "anything else about the issue you'd like "
-                            "to share? You can say 'I'm done' when ready."
+                            "Thank you for sharing that information. Is there anything else "
+                            "you would like our support team to know? When you have "
+                            "finished, let me know and I will prepare a summary "
+                            "for your review."
                         )
 
                 return _save_and_return(
@@ -3626,9 +3627,9 @@ def chat(data: dict):
 
         if action == "GREETING":
             reply = (
-                "Hello! We can continue with your support request. "
-                "Please share any details about the issue, or say "
-                "'I'm done' if you have finished explaining it."
+                "Of course. We can continue with your support request. "
+                "Please share any remaining details. When you have finished, "
+                "let me know and I will prepare a summary for your review."
             )
 
             return _save_and_return(
