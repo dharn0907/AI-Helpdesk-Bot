@@ -1212,6 +1212,75 @@ class TicketConversationTests(unittest.TestCase):
         self.assertIn("when the package was delivered", question.lower())
         self.assertNotIn("in your own words", question.lower())
 
+    @patch("main._next_missing_ticket_field")
+    @patch("main._ask_for_ticket_field")
+    def test_start_collection_requests_category_required_field_immediately(
+        self, mock_ask, mock_next_field
+    ):
+        required_order = {
+            "key": "order_number",
+            "label": "Order Number",
+            "type": "text",
+            "required": True,
+            "prompt": "Could you please provide your order number?",
+        }
+        mock_next_field.return_value = required_order
+        mock_ask.return_value = {
+            "reply": required_order["prompt"],
+            "ticket_created": False,
+            "awaiting_custom_field": True,
+        }
+        state = main.conversation_states[self.session_id]
+        state.pop("pending_ticket", None)
+
+        result = main._start_ticket_collection(
+            state, [], "My order arrived damaged.",
+            "My order arrived damaged.", "DELIVERY_ISSUE",
+            "AI_ASSISTED_HUMAN_REQUIRED", 0.9,
+            "What happened to the order?",
+        )
+
+        self.assertTrue(result["awaiting_custom_field"])
+        self.assertEqual(
+            state["pending_ticket"]["step"], "collecting_custom_fields"
+        )
+        mock_next_field.assert_called_once()
+        mock_ask.assert_called_once()
+        self.assertEqual(mock_ask.call_args.args[-1]["key"], "order_number")
+
+    @patch("main.generate_llm_response")
+    def test_third_human_request_marks_human_handoff_without_exposing_count(
+        self, mock_response
+    ):
+        mock_response.return_value = (
+            "I'll prepare this for our human support team. "
+            "Was the damage present when the package arrived?"
+        )
+        state = main.conversation_states[self.session_id]
+        pending = state["pending_ticket"]
+        pending["customer_email"] = "customer@example.com"
+        pending["original_complaint"] = "My laptop arrived damaged."
+        pending["issue_summary"] = pending["original_complaint"]
+        pending["asked_questions"] = ["What happened to the laptop?"]
+        state["customer_email"] = "customer@example.com"
+        state["human_escalation_count"] = 2
+        main.classify_conversation_turn.return_value = {
+            "category": "HUMAN_SUPPORT_REQUEST",
+            "safety_concern": False,
+            "safety_type": "",
+        }
+
+        result = self.send_message("I still want a human agent.")
+
+        self.assertTrue(state["human_escalation_triggered"])
+        self.assertEqual(state["human_escalation_count"], 3)
+        self.assertEqual(pending["intervention"], "HUMAN_ONLY")
+        self.assertFalse(result["ticket_created"])
+        self.assertNotIn("3 times", result["reply"].lower())
+        self.assertNotIn("(3/3)", result["reply"].lower())
+        self.assertIn("human support", result["reply"].lower())
+        self.assertIn("?", result["reply"])
+
     def test_laptop_first_followup_uses_professional_specific_wording(self):
         question = main._first_investigation_question(
             "I have an issue with my laptop."
