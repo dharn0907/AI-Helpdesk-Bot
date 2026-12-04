@@ -43,13 +43,13 @@ export default function TestBot({ chatbot }) {
   }
 
   return (
-    <section style={{
+    <section className="bot-preview" style={{
       maxWidth: 920, margin: "28px auto", padding: 0,
       overflow: "hidden", borderRadius: 20,
       background: "#120d10", border: "1px solid #48202e",
       boxShadow: "0 25px 80px #0009"
     }}>
-      <div style={{
+      <div className="bot-preview-header" style={{
         padding: "22px 26px", display: "flex",
         justifyContent: "space-between", alignItems: "center",
         gap: 15, flexWrap: "wrap",
@@ -75,7 +75,7 @@ export default function TestBot({ chatbot }) {
         }}>● CONNECTED</span>
       </div>
 
-      <div style={{
+      <div className="bot-preview-hint" style={{
         padding:"18px 24px",display:"flex",alignItems:"center",
         gap:9,borderBottom:"1px solid #302027",
         color:"#a9959d",fontSize:12
@@ -84,13 +84,13 @@ export default function TestBot({ chatbot }) {
         Preview your chatbot by sending a message below.
       </div>
 
-      <div style={{
+      <div className="bot-preview-messages" style={{
         height:390,overflowY:"auto",padding:"25px 22px",
         display:"flex",flexDirection:"column",gap:18,
         background:"radial-gradient(ellipse at 50% 0%,#27121b,#100c0f 70%)"
       }}>
         {messages.map((m,i) => (
-          <div key={i} style={{
+          <div key={i} className={`bot-preview-message ${m.role}`} style={{
             display:"flex",gap:10,
             justifyContent:m.role==="user"?"flex-end":"flex-start",
             alignItems:"flex-end"
@@ -116,7 +116,7 @@ export default function TestBot({ chatbot }) {
         {sending && <div style={{color:"#d9a8b8",fontSize:13,paddingLeft:42}}>✦ Thinking...</div>}
       </div>
 
-      <form onSubmit={sendMessage} style={{
+      <form className="bot-preview-form" onSubmit={sendMessage} style={{
         display:"flex",gap:11,padding:"18px 20px",
         borderTop:"1px solid #39232c",background:"#171014"
       }}>
@@ -137,7 +137,7 @@ export default function TestBot({ chatbot }) {
           border:0,color:"#fff",fontWeight:700
         }}>{sending?"Sending...":"Send  ➤"}</button>
       </form>
-      <div style={{
+      <div className="bot-preview-footer" style={{
         padding:"0 20px 15px",background:"#171014",
         color:"#76616b",fontSize:11,textAlign:"center"
       }}>Powered by your configured chatbot · Messages use the actual chat API</div>
