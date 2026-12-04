@@ -36,7 +36,7 @@ function WorkspaceLayout({ session, chatbot }) {
     <div className="admin-workspace admin-workspace-routed">
       <header className="workspace-topbar">
         <button type="button" className="workspace-brand workspace-brand-button" onClick={() => navigate("/")}>
-          <span className="workspace-brand-mark"><Sparkles size={19} /></span>
+          <span className="workspace-brand-mark"><Bot size={19} /></span>
           <span><strong>Helpdesk</strong><small>COMPANY WORKSPACE</small></span>
         </button>
         <div className="workspace-topbar-center">
@@ -105,7 +105,7 @@ function FullScreenPreview({ chatbot, session }) {
           <ArrowLeft size={18} /> Back to workspace
         </button>
         <div className="full-preview-title">
-          <span className="full-preview-bot-icon"><Sparkles size={19} /></span>
+          <span className="full-preview-bot-icon"><Bot size={19} /></span>
           <div><strong>{chatbot.bot_name}</strong><small>LIVE CHATBOT PREVIEW</small></div>
         </div>
         <span className="full-preview-company">{session.company.name}</span>
