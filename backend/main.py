@@ -1362,6 +1362,26 @@ def _first_investigation_question(complaint):
         return "What happens when you try to sign in to your account?"
     if re.search(r"\b(refund|reimburse|money back)\b", text):
         return "Could you tell me what happened with your refund and when you requested it?"
+    # A concrete physical-breakage report must not be followed by a
+    # generic request to explain the same problem again. Ask for the missing
+    # facts that help support assess the damage.
+    if re.search(
+        r"\b(?:broken\s+into\s+(?:two|2)\s+pieces|broken\s+in\s+half|"
+        r"split\s+into\s+(?:two|2)\s+pieces|snapped\s+in\s+two)\b",
+        text,
+    ):
+        return (
+            "I understand that the device is broken into two pieces. "
+            "Which parts have separated, and was it already damaged when "
+            "the package was delivered?"
+        )
+
+    if re.search(r"\b(cracked|shattered|snapped|physically damaged)\b", text):
+        return (
+            "I'm sorry the device is physically damaged. Which part is "
+            "damaged, and was the damage present when you received it?"
+        )
+
     if re.search(r"\b(product|device|item|goods|laptop|smartphone|headphone)\b", text):
         return (
             "I'm sorry you're having trouble with your device. In your own "
