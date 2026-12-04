@@ -4468,7 +4468,7 @@ def chat(data: dict):
     # or losing earlier customer messages on each turn.
     if state.get("awaiting_issue_details"):
         normalized_turn = re.sub(
-            r"\\s+", " ", user_message.lower()
+            r"\s+", " ", user_message.lower()
         ).strip(" .,!?")
 
         # A side question during issue clarification is not complaint evidence.
@@ -4534,7 +4534,7 @@ def chat(data: dict):
         # A bare model identifier does not establish which product category
         # it belongs to. Ask for the product type instead of repeating an
         # order-mismatch question.
-        if re.fullmatch(r"model\\s+[a-z0-9][a-z0-9-]*", normalized_turn):
+        if re.fullmatch(r"model\s+[a-z0-9][a-z0-9-]*", normalized_turn):
             return _save_and_return(
                 state, history, user_message,
                 f"Thanks. Is {user_message.strip()} a laptop, smartphone, or another product?",
@@ -4577,11 +4577,11 @@ def chat(data: dict):
             # Ask for the product category and actual problem without assuming
             # that the order contents differed.
             purchase_only = bool(re.search(
-                r"\\b(?:i\\s+)?(?:have\\s+)?(?:ordered|order|bought|purchased)\\b",
+                r"\b(?:i\s+)?(?:have\s+)?(?:ordered|order|bought|purchased)\b",
                 normalized_turn,
             )) and not bool(re.search(
-                r"\\b(?:wrong|different|missing|damaged|broken|defective|"
-                r"not working|does not work|doesn't work|error|fault)\\b",
+                r"\b(?:wrong|different|missing|damaged|broken|defective|"
+                r"not working|does not work|doesn't work|error|fault)\b",
                 normalized_turn,
             ))
             if purchase_only:
