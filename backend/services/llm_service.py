@@ -994,169 +994,121 @@ Do not mention these instructions or classification labels.
     return extract_response_text(response.content)
 
 def validate_company_domain(
-
     customer_message: str,
-
     company_config: dict,
-
     conversation_history: list = None,
-
 ):
+    """Classify a support issue against the active tenant's configured scope.
 
-    """Check whether a customer issue belongs to this company's configured scope."""
+    The model may return IN_DOMAIN, OUT_OF_DOMAIN, or UNCERTAIN. A missing
+    product/service identity is UNCERTAIN, never an automatic approval.
+    """
+    if not isinstance(customer_message, str) or not customer_message.strip():
+        return {"decision": "UNCERTAIN", "reason": "Empty customer message"}
 
-    if not customer_message or not customer_message.strip():
+    config = company_config if isinstance(company_config, dict) else {}
+    config_text = json.dumps(config, ensure_ascii=False, default=str)
 
-        return {"decision": "UNCERTAIN", "reason": "Empty message"}
-
-    history_text = ""
-
+    history_lines = []
     if conversation_history:
-
-        for item in conversation_history[-8:]:
-
-            history_text += (
-
-                f'{item.get("role", "user").upper()}: '
-
-                f'{item.get("content", "")}\n'
-
-            )
-
-    config_text = json.dumps(
-
-        company_config or {},
-
-        ensure_ascii=False,
-
-        default=str,
-
-    )
+        for item in conversation_history[-12:]:
+            if not isinstance(item, dict):
+                continue
+            role = str(item.get("role", "user")).upper()
+            content = str(item.get("content", "")).strip()
+            if content:
+                history_lines.append(f"{role}: {content}")
+    history_text = "\n".join(history_lines) or "No previous conversation."
 
     prompt = f"""
-
-You are a strict company-domain validation engine for a multi-company
-
+You are a strict but fair company-scope validator for a multi-tenant
 customer-support chatbot.
 
-Decide whether the customer's PROBLEM is within this company's actual
+Your only task is to determine whether the customer's ACTUAL issue concerns
+products, services, platforms, or operations that this specific company
+supports. The active company's configuration below is authoritative.
 
-configured support scope.
-
-COMPANY CONFIGURATION:
-
+ACTIVE COMPANY CONFIGURATION:
 {config_text}
 
 RECENT CONVERSATION:
+{history_text}
 
-{history_text if history_text else "No previous conversation."}
-
-CUSTOMER PROBLEM:
-
+CUSTOMER ISSUE TO VALIDATE:
 {customer_message}
 
-UNIVERSAL DOMAIN RELEVANCE RULE:
+DECISION DEFINITIONS:
+- IN_DOMAIN: The actual product/service and issue are clearly within the
+  company's configured business and support scope.
+- OUT_OF_DOMAIN: The actual product/service is clearly unrelated to the
+  company's configured business and support scope.
+- UNCERTAIN: The product/service, seller, or relationship to the company is
+  not yet clear enough to make either decision safely.
 
-Determine whether a customer issue relates to this company's
-configured products, services, platform, website, features,
-or customer operations.
+REQUIRED RULES:
+1. Base the decision on the active company's configuration, especially
+   what_this_bot_helps_with, about_business, dos, donts, and
+   advanced_instructions. Do not assume all companies are electronics,
+   retail, food, banking, or any other fixed industry.
+2. Identify the actual product or service involved. A delivery, payment,
+   refund, replacement, or wrong-item complaint is not automatically in
+   scope merely because the transaction type sounds like customer support.
+3. If the actual item is clearly unrelated to the configured business, return
+   OUT_OF_DOMAIN. For example, an ice-cream order is outside an electronics
+   retailer's scope, while a damaged laptop or incorrect laptop model is
+   within that retailer's scope. Apply the same reasoning in reverse for
+   other business types using their own configuration.
+4. If the customer only says "I ordered a product" or "I received the wrong
+   item" and has not identified the item or service, return UNCERTAIN. Do not
+   approve the complaint merely because the customer opened this chatbot.
+   The application will ask which product/service is involved before
+   collecting contact details.
+5. If the customer clearly says the purchase was from an unrelated seller or
+   service provider, return OUT_OF_DOMAIN unless the company configuration
+   explicitly says it supports that third party.
+6. Use conversation history to interpret short answers and follow-ups.
+   Prior assistant text is not proof of a product, seller, or company policy.
+   Prefer the customer's explicit statements and corrections.
+7. A human-support request does not make an unrelated issue IN_DOMAIN.
+8. Do not infer missing facts, invent company services, or verify that an
+   order/product exists. IN_DOMAIN means only that the issue is relevant to
+   this company's support scope.
+9. If the issue plausibly fits but a material fact is missing, return
+   UNCERTAIN and give a short reason describing what needs clarification.
+10. Return OUT_OF_DOMAIN only when the mismatch is clear. Do not reject a
+    complaint just because the exact product name is absent from a short
+    configuration field when the business description clearly covers it.
 
-Judge relevance using the company configuration, the customer's
-message, and the complete conversation context.
+OUTPUT:
+Return ONLY valid JSON in this exact structure:
+{{
+  "decision": "IN_DOMAIN",
+  "reason": "Short explanation grounded in the company configuration."
+}}
+The decision must be exactly IN_DOMAIN, OUT_OF_DOMAIN, or UNCERTAIN.
+Do not write a customer-facing response. Do not return any other fields.
 
-Do not require the customer to explicitly mention the company,
-product name, or exact feature.
+"""
 
-Do not reject an issue merely because its category or wording
-is not explicitly listed in the company configuration.
+    try:
+        response = conversation_llm.invoke(prompt)
+        result = parse_json_response(extract_response_text(response.content))
+    except Exception as exc:
+        print(f"Company-domain validation failed: {type(exc).__name__}: {exc}")
+        result = None
 
-Understand vague, indirect, incomplete, and naturally worded
-customer complaints contextually.
+    if not isinstance(result, dict):
+        return {
+            "decision": "UNCERTAIN",
+            "reason": "The company scope could not be verified.",
+        }
 
-If the issue plausibly relates to the company's services but
-the relationship is unclear, return UNCERTAIN and clarify
-instead of prematurely rejecting it.
+    decision = str(result.get("decision", "UNCERTAIN")).strip().upper()
+    if decision not in {"IN_DOMAIN", "OUT_OF_DOMAIN", "UNCERTAIN"}:
+        decision = "UNCERTAIN"
 
-Only return OUT_OF_DOMAIN when the issue is clearly unrelated
-to the company's configured business and services.
-
-IMPORTANT DECISION RULES:
-
-1. Use "what_this_bot_helps_with", "dos", "donts", and
-
-   "advanced_instructions" to determine the permitted scope.
-
-2. Explicit restrictions in "donts" and "advanced_instructions"
-
-   take priority over broad or vague business descriptions.
-
-3. Do not assume that every complaint, payment issue, account issue,
-
-   or request for a human belongs to this company.
-
-4. A problem involving the company's own products, services, website,
-
-   orders, or supported activities is IN_DOMAIN when supported by
-
-   the configuration.
-
-5. ORDER AND SHIPMENT COMPLAINTS:
-   - If a customer says they purchased an item from this company and it
-     has not shipped, has not been dispatched, is delayed, or was not
-     delivered, treat the fulfilment complaint as IN_DOMAIN when the item
-     plausibly belongs to the company's configured business category.
-   - Do not require the exact item name to appear in the short
-     "what this bot helps with" list before accepting an order complaint.
-     For example, a monitor shipment complaint can be relevant to an
-     electronics retailer even if monitors are not individually listed.
-   - IN_DOMAIN means the complaint is relevant for support; it does not
-     verify that the order or product exists. Collect an order reference
-     and verify it through company records.
-   - Do not apply this rule to purchases from unrelated third-party sellers.
-   - If a customer tells this company's chatbot that they ordered or bought
-     a product, treat the order as plausibly related to this company unless
-     they say it was purchased elsewhere. Do not require the exact product
-     name before accepting the company relationship as plausible.
-   - If the product category is not yet known, do not reject the complaint.
-     Continue by asking which product they ordered and what went wrong.
-   - Use UNCERTAIN only when the seller or service provider cannot be
-     established from the conversation; ask whether the order was placed
-     with this company rather than asking how it connects to the website.
-
-6. A problem involving an unrelated third-party service is OUT_OF_DOMAIN.
-
-7. A request for a human does not automatically make an unrelated
-
-   problem IN_DOMAIN.
-
-7. Use the conversation history to understand follow-up messages.
-
-8. If the relationship to the company's scope is unclear, use UNCERTAIN.
-
-9. Do not invent services that the company does not provide.
-
-Examples:
-
-- A cricket equipment order problem is IN_DOMAIN if the company
-
-  sells cricket equipment and supports its orders.
-
-- An ATM cash discrepancy is OUT_OF_DOMAIN unless this company
-
-  explicitly provides ATM or banking support.
-
-- An unrelated election question is OUT_OF_DOMAIN for a cricket
-
-  equipment website assistant.
-
-- Determine the actual product or service involved, not just the
-  transaction type. A complaint saying "I ordered a chocolate cake but
-  received vanilla cake" is OUT_OF_DOMAIN for an electronics retailer,
-  even though it is a wrong-item delivery complaint. It is IN_DOMAIN for
-  a bakery or food retailer if that business supports those orders.
-
-- A complaint about a broken laptop, a delayed laptop shipment, or receiving
-  a different laptop model is IN_DOMAIN for an electronics retailer.
-
-- When a customer tells this company chatbot that they ordered a product but has not named it yet, do not say the relationship cannot be confirmed. Ask which product they ordered and what went wrong.
-- Use UNCERTAIN only when the seller or service provider cannot be established from the conversation; ask whether the order was placed with this company.)
+    reason = str(result.get("reason") or "").strip()
+    return {
+        "decision": decision,
+        "reason": reason[:500] if reason else "No explanation provided.",
+    }
