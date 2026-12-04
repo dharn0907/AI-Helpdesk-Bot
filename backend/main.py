@@ -1319,8 +1319,22 @@ def _classify_issue(issue_text):
 
 
 def _first_investigation_question(complaint):
-    """Ask an open, issue-specific question without assuming the cause."""
+    """Ask a useful next question based on what the customer has already reported."""
     text = (complaint or "").lower()
+
+    # A wrong-item complaint already tells us that the order and delivery differ.
+    # Do not ask the customer to explain the same order problem again.
+    wrong_item = re.search(
+        r"\b(order(?:ed)?|bought|purchased)\b.{0,100}\b(received|got|delivered|sent)\b"
+        r"|\b(received|got|delivered|sent)\b.{0,100}\b(wrong|different|another)\b",
+        text,
+    )
+    if wrong_item and re.search(r"\b(wrong|different|another|instead|but)\b", text):
+        return (
+            "I understand that the item you received differs from what you ordered. "
+            "Was the different model or item shown on your order confirmation, "
+            "or did the package contain something different?"
+        )
 
     if re.search(r"\b(payment|paid|charge|charged|debit|debited|transaction|billing)\b", text):
         return "Could you briefly explain what happened with your payment?"
@@ -3370,6 +3384,39 @@ def chat(data: dict):
                 interpretation.get("relevant_details") or ""
             ).strip()
 
+            # A statement that the customer has already explained the issue is
+            # not a new fact. Keep the case open and ask for one useful detail.
+            repeated_explanation = bool(re.search(
+                r"\b(i\s+)?(already\s+)?(told|said|explained)\s+(you|u)\b"
+                r"|\b(i\s+)?(have|already)\s+(told|explained)\s+you\b"
+                r"|\byou\s+already\s+(know|have\s+that)\b",
+                user_message,
+                re.IGNORECASE,
+            ))
+            if repeated_explanation:
+                follow_up = (
+                    interpretation.get("next_question")
+                    or interpretation.get("clarification_question")
+                    or ""
+                ).strip()
+                if not follow_up or follow_up.casefold() in {
+                    "could you briefly explain what happened?",
+                    "could you tell me more?",
+                    "please provide more details.",
+                }:
+                    follow_up = (
+                        "I understand, and you don't need to repeat the same explanation. "
+                        "What is one important detail that would help us verify the issue "
+                        "—for example, what was shown on your order confirmation?"
+                    )
+                return _save_and_return(
+                    state, history, user_message, follow_up,
+                    ticket_created=False,
+                    awaiting_additional_details=True,
+                    conversation_status="collecting_additional_details",
+                    response_source="ticket_investigation",
+                )
+
             contradictions = interpretation.get(
                 "contradictions", []
             )
@@ -3789,6 +3836,40 @@ def chat(data: dict):
                     ticket_created=False,
                     awaiting_complaint=True,
                     conversation_status="collecting_complaint",
+                )
+
+            # A completion signal cannot replace the investigation. At least
+            # one additional customer-provided fact must be collected after the
+            # initial complaint before the customer can review a summary.
+            if not pending_ticket.get("detail_messages"):
+                missing = interpretation.get("missing_information") or []
+                follow_up = (
+                    interpretation.get("next_question")
+                    or interpretation.get("clarification_question")
+                    or ""
+                ).strip()
+                if not follow_up and missing:
+                    follow_up = (
+                        "To help the support team investigate, could you share "
+                        + str(missing[0]).strip().rstrip(" .?")
+                        + "?"
+                    )
+                if not follow_up or follow_up.casefold() in {
+                    "could you briefly explain what happened?",
+                    "could you tell me more?",
+                    "please provide more details.",
+                }:
+                    follow_up = _first_investigation_question(
+                        pending_ticket.get("original_complaint")
+                    )
+                pending_ticket["information_complete"] = False
+                pending_ticket["missing_information"] = missing
+                return _save_and_return(
+                    state, history, user_message, follow_up,
+                    ticket_created=False,
+                    awaiting_additional_details=True,
+                    conversation_status="collecting_additional_details",
+                    response_source="ticket_investigation",
                 )
 
             # Never allow an early "I'm done" to bypass essential
