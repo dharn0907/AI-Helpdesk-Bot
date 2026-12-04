@@ -2916,8 +2916,8 @@ def chat(data: dict):
         # essential when an initially vague "wrong item" complaint later
         # identifies a product outside this tenant's business scope.
         if (
-            current_step in {"additional_details", "human_support_issue_details"}
-            and semantic_category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE"}
+            current_step == "additional_details"
+            and semantic_category == "FOLLOW_UP_ISSUE"
         ):
             domain_parts = [
                 str(pending_ticket.get("original_complaint") or "").strip(),
