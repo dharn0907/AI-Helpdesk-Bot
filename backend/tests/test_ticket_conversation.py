@@ -935,7 +935,7 @@ class TicketConversationTests(unittest.TestCase):
                 "I ordered a product but received another",
             ],
         )
-        self.assertIn("which product did you order", third["reply"].lower())
+        self.assertIn("what product is causing the issue", third["reply"].lower())
         self.assertFalse(third["ticket_created"])
         self.assertNotIn("pending_ticket", state)
         self.assertIn(
@@ -1074,7 +1074,7 @@ class TicketConversationTests(unittest.TestCase):
         self.assertFalse(result.get("awaiting_email", False))
         self.assertFalse(result.get("awaiting_custom_field", False))
         self.assertNotIn("pending_ticket", state)
-        self.assertIn("which product", result["reply"].lower())
+        self.assertIn("what is going wrong", result["reply"].lower())
 
     @patch("main._check_company_domain")
     def test_product_purchase_statement_does_not_start_ticket_intake(
@@ -1102,7 +1102,7 @@ class TicketConversationTests(unittest.TestCase):
         self.assertFalse(result["ticket_created"])
         self.assertFalse(result.get("awaiting_email", False))
         self.assertNotIn("pending_ticket", state)
-        self.assertIn("what exactly is going wrong", result["reply"].lower())
+        self.assertIn("what is going wrong", result["reply"].lower())
 
     @patch("main._check_company_domain")
     def test_new_unrelated_problem_does_not_get_wrong_order_followup(
@@ -1170,6 +1170,13 @@ class TicketConversationTests(unittest.TestCase):
         )
         self.assertIn("order confirmation", question.lower())
         self.assertNotIn("briefly explain what happened", question.lower())
+
+    def test_delivery_complaint_requests_order_number_first(self):
+        question = main._first_investigation_question(
+            "My laptop order has not been delivered."
+        )
+        self.assertIn("order number", question.lower())
+        self.assertIn("trace it", question.lower())
 
     def test_laptop_first_followup_uses_professional_specific_wording(self):
         question = main._first_investigation_question(
