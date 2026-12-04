@@ -999,3 +999,65 @@ main.company-admin-content.section-bot-configuration #workspace-bot-config {
   .full-screen-preview .bot-preview { height:calc(100vh - 205px) !important; min-height:420px !important; }
   .full-screen-preview .bot-preview-message > div:last-child { max-width:88% !important; font-size:14px !important; }
 }
+
+
+/* Preview layout fixes: keep customer bubbles independent from the bot avatar. */
+.bot-preview-full {
+  width: min(100% - 48px, 1540px) !important;
+  max-width: 1540px !important;
+  height: min(76vh, 820px) !important;
+  min-height: 540px !important;
+  margin: 18px auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  background: #fff !important;
+  border: 1px solid #dce8f5 !important;
+  border-radius: 18px !important;
+  overflow: hidden !important;
+  box-shadow: 0 14px 42px rgba(49, 91, 135, .09) !important;
+}
+.bot-preview-full .bot-preview-header {
+  flex: 0 0 auto;
+  padding: 18px 24px !important;
+  background: linear-gradient(110deg, #f0f7ff, #f2fbff) !important;
+  border-bottom: 1px solid #e2edf8 !important;
+}
+.bot-preview-brand, .bot-preview-header-actions { display:flex; align-items:center; gap:12px; }
+.bot-preview-avatar, .bot-preview-message-avatar {
+  width:38px; height:38px; flex:0 0 38px; display:grid; place-items:center;
+  border-radius:12px; background:#e5f1ff; color:#2769a5; font-weight:700;
+}
+.bot-preview-header h2 { margin:0; color:#244767; font-size:18px !important; }
+.bot-preview-header p { margin:4px 0 0; color:#7890a9; font-size:11px !important; letter-spacing:.08em; }
+.bot-preview-status { display:flex; align-items:center; gap:7px; color:#398265; font-size:12px; }
+.bot-preview-status i { width:7px; height:7px; border-radius:50%; background:#36a477; }
+.bot-preview-clear { border:1px solid #cbdced; background:#fff; color:#426889; padding:8px 12px; border-radius:8px; cursor:pointer; }
+.bot-preview-full .bot-preview-hint { flex:0 0 auto; padding:12px 22px !important; color:#6c8299 !important; font-size:13px !important; border-bottom:1px solid #edf2f8 !important; }
+.bot-preview-full .bot-preview-messages {
+  flex:1 1 auto; min-height:0; height:auto !important; overflow-y:auto;
+  padding:24px clamp(16px, 5vw, 72px) !important; gap:16px !important;
+  background:#f7faff !important;
+}
+.bot-preview-full .bot-preview-message { width:100%; display:flex; align-items:flex-end; gap:10px; }
+.bot-preview-full .bot-preview-message.user { justify-content:flex-end; }
+.bot-preview-full .bot-preview-message-avatar { width:32px; height:32px; flex-basis:32px; border-radius:10px; font-size:13px; }
+.bot-preview-full .bot-preview-bubble {
+  width:fit-content; max-width:min(78%, 850px); min-width:0; padding:12px 16px;
+  border-radius:15px; font-size:15px !important; line-height:1.6 !important;
+  white-space:pre-wrap; overflow-wrap:anywhere; box-shadow:0 2px 8px rgba(45,75,105,.05);
+}
+.bot-preview-full .bot-preview-message.bot .bot-preview-bubble { color:#38536d !important; background:#fff !important; border:1px solid #e1eaf4; border-bottom-left-radius:4px; }
+.bot-preview-full .bot-preview-message.user .bot-preview-bubble { color:#fff !important; background:#397fba !important; border:1px solid #397fba; border-bottom-right-radius:4px; }
+.bot-preview-full .bot-preview-message.error .bot-preview-bubble { color:#9f3434 !important; background:#fff3f3 !important; border:1px solid #f2cccc; }
+.bot-preview-full .bot-preview-thinking { margin-left:44px; color:#7188a0; font-size:13px; }
+.bot-preview-full .bot-preview-form { flex:0 0 auto; padding:14px 18px !important; gap:10px !important; background:#fff !important; border-top:1px solid #e6eef7 !important; }
+.bot-preview-full .bot-preview-form input { min-height:48px !important; font-size:15px !important; color:#294966 !important; background:#fff !important; }
+.bot-preview-full .bot-preview-form button { min-width:100px !important; font-size:14px !important; background:#397fba !important; }
+.bot-preview-full .bot-preview-footer { flex:0 0 auto; padding:0 12px 12px !important; color:#8a9bad !important; background:#fff !important; font-size:11px !important; }
+.bot-preview-error { margin:0; padding:8px 18px; color:#a33; background:#fff5f5; font-size:12px; }
+@media (max-width:700px) {
+  .bot-preview-full { width:100% !important; height:calc(100vh - 100px) !important; min-height:420px !important; margin:0 !important; border-radius:0 !important; }
+  .bot-preview-full .bot-preview-bubble { max-width:88%; font-size:14px !important; }
+  .bot-preview-header { padding:12px !important; }
+  .bot-preview-clear { padding:7px 9px; }
+}
