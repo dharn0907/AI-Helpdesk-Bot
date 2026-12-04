@@ -872,8 +872,8 @@ function MainApp() {
   }
 
   return (
-    <div style={{ minHeight: "100vh" }}>
-      <div style={{
+    <div className="company-admin-shell" style={{ minHeight: "100vh" }}>
+      <div className="company-shell-header" style={{
         minHeight: 58,
         padding: "9px 18px",
         display: "flex",
