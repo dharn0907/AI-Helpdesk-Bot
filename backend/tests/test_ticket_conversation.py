@@ -870,7 +870,16 @@ class TicketConversationTests(unittest.TestCase):
             "safety_type": "",
         }
 
-        result = self.send_message("I need help")
+        with patch(
+            "main.classify_first_level_intent",
+            return_value={
+                "intent": "BUSINESS_ENQUIRY",
+                "confidence": 0.91,
+                "margin": 0.30,
+                "uncertain": False,
+            },
+        ):
+            result = self.send_message("I need help")
 
         self.assertEqual(
             result["conversation_status"], "clarifying_support_issue"
@@ -897,11 +906,20 @@ class TicketConversationTests(unittest.TestCase):
             "reason": "The exact ordered and received products are unknown.",
         }
 
-        first = self.send_message("I need help")
-        second = self.send_message("I have some problems \\")
-        third = self.send_message(
-            "I ordered a product but received another"
-        )
+        with patch(
+            "main.classify_first_level_intent",
+            return_value={
+                "intent": "BUSINESS_ENQUIRY",
+                "confidence": 0.91,
+                "margin": 0.30,
+                "uncertain": False,
+            },
+        ):
+            first = self.send_message("I need help")
+            second = self.send_message("I have some problems \\")
+            third = self.send_message(
+                "I ordered a product but received another"
+            )
 
         self.assertEqual(first["conversation_status"], "clarifying_support_issue")
         self.assertEqual(second["conversation_status"], "clarifying_support_issue")
@@ -948,11 +966,20 @@ class TicketConversationTests(unittest.TestCase):
             },
         ]
 
-        self.send_message("I need help")
-        self.send_message("I ordered a product but received another")
-        result = self.send_message(
-            "I ordered vanilla ice cream and received chocolate ice cream"
-        )
+        with patch(
+            "main.classify_first_level_intent",
+            return_value={
+                "intent": "BUSINESS_ENQUIRY",
+                "confidence": 0.91,
+                "margin": 0.30,
+                "uncertain": False,
+            },
+        ):
+            self.send_message("I need help")
+            self.send_message("I ordered a product but received another")
+            result = self.send_message(
+                "I ordered vanilla ice cream and received chocolate ice cream"
+            )
 
         self.assertEqual(result["conversation_status"], "out_of_domain")
         self.assertFalse(result["ticket_created"])
