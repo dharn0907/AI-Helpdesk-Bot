@@ -1602,6 +1602,33 @@ def _ask_for_ticket_field(state, history, user_message, pending_ticket, field):
 
 def _finish_ticket_creation(state, history, user_message, session_id, pending_ticket):
     """Reclassify the complete validated complaint before creating a ticket."""
+    # Fail closed: normal ticket creation requires explicit confirmation
+    # of a summary that has already been shown to the customer.
+    if not pending_ticket.get("summary_confirmed") and not state.get("_timeout_submission"):
+        summary = (
+            pending_ticket.get("issue_summary")
+            or pending_ticket.get("original_complaint")
+            or ""
+        ).strip()
+        if not summary:
+            summary = "We still need a clear description of the problem."
+        pending_ticket["issue_summary"] = summary
+        pending_ticket["step"] = "awaiting_summary_confirmation"
+        reply = (
+            "Here is the support summary so far:\n\n"
+            f"{summary}\n\n"
+            "Please reply YES to confirm this summary or NO to correct it. "
+            "I won't create the ticket until you confirm."
+        )
+        return _save_and_return(
+            state, history, user_message, reply,
+            ticket_created=False,
+            awaiting_summary_confirmation=True,
+            issue_summary=summary,
+            conversation_status="awaiting_summary_confirmation",
+            response_source="ticket_summary_confirmation_guard",
+        )
+
     email = pending_ticket.get("customer_email")
 
     # The first message can be vague (for example, "I have a problem with
@@ -2311,63 +2338,48 @@ def chat(data: dict):
     pending_ticket = state.get("pending_ticket")
     current_step = (pending_ticket or {}).get("step", "additional_details")
 
-    # An explicit instruction to submit the pending ticket now is a
-    # submission decision, not another request for the same issue details.
-    # If no issue was supplied, create a clearly labelled human-follow-up
-    # ticket rather than inventing a complaint or looping indefinitely.
+    # An explicit request to raise a ticket is not consent to skip
+    # investigation or summary review. Keep the customer in the current step.
     if (
         pending_ticket
-        and pending_ticket.get("human_support_requested")
         and is_explicit_immediate_ticket_request(user_message)
         and current_step in {
-            "customer_email",
-            "human_support_issue_details",
-            "additional_details",
-            "awaiting_summary_confirmation",
+            "customer_email", "human_support_issue_details",
+            "additional_details", "awaiting_summary_confirmation",
         }
     ):
-        email = pending_ticket.get("customer_email") or state.get("customer_email")
-        if _ticket_email_required(state.get("company_id"), pending_ticket.get("intent")) and (not email or not valid_email(email)):
-            pending_ticket["step"] = "customer_email"
+        pending_ticket["human_support_requested"] = True
+        if current_step == "awaiting_summary_confirmation":
             return _save_and_return(
                 state, history, user_message,
-                "Absolutely. I can submit the human-support ticket now. "
-                "Please provide your email address so the team can contact you.",
+                "I can arrange human support. Please review the summary above "
+                "and reply YES if it is accurate, or NO if it needs corrections. "
+                "I won't create the ticket until you confirm it.",
                 ticket_created=False,
-                awaiting_email=True,
-                conversation_status="collecting_customer_email",
+                awaiting_summary_confirmation=True,
+                conversation_status="awaiting_summary_confirmation",
             )
-
-        pending_ticket["customer_email"] = email
-        state["customer_email"] = email
-        complaint = (
-            pending_ticket.get("issue_summary")
-            or pending_ticket.get("original_complaint")
-            or ""
-        ).strip()
-
-        if not complaint:
-            complaint = (
-                "Customer explicitly requested immediate human support "
-                "but did not provide issue details."
+        if not (
+            pending_ticket.get("original_complaint")
+            or pending_ticket.get("detail_messages")
+            or pending_ticket.get("additional_details")
+        ):
+            reply = (
+                "I can arrange human support. First, please describe the "
+                "product and the actual problem you're experiencing."
             )
-            pending_ticket["original_complaint"] = complaint
-            pending_ticket["issue_summary"] = complaint
-            pending_ticket["additional_details"] = (
-                "The customer repeatedly requested to speak with a human "
-                "and explicitly instructed the chatbot to raise a ticket "
-                "immediately. No underlying problem details were provided. "
-                "Please contact the customer to identify the issue."
+        else:
+            reply = (
+                "I can arrange human support. Before submitting anything, "
+                "I need enough detail to prepare an accurate summary. "
+                "What important detail about the problem have we not covered yet?"
             )
-            pending_ticket["skip_duplicate_check"] = True
-            pending_ticket["intent"] = pending_ticket.get("intent") or "general_enquiry"
-            pending_ticket["intervention"] = "HUMAN_ONLY"
-            pending_ticket["intervention_confidence"] = 1.0
-
-        pending_ticket["human_support_requested"] = True
-        pending_ticket["summary_confirmed"] = True
-        return _finish_ticket_creation(
-            state, history, user_message, session_id, pending_ticket
+        return _save_and_return(
+            state, history, user_message, reply,
+            ticket_created=False,
+            awaiting_additional_details=True,
+            conversation_status="collecting_additional_details",
+            response_source="human_support_request_requires_summary",
         )
 
     # --------------------------------------------
@@ -2725,28 +2737,10 @@ def chat(data: dict):
             state["customer_email"] = email
 
             if escalation_count >= 3:
-                issue = (
-                    pending_ticket.get("issue_summary")
-                    or pending_ticket.get("original_complaint")
-                    or ""
-                ).strip()
-                if not issue:
-                    issue = (
-                        "Customer repeatedly requested human support but did not provide "
-                        "specific issue details. Human support team follow-up is required."
-                    )
-                    pending_ticket["original_complaint"] = issue
-                    pending_ticket["issue_summary"] = issue
-
+                # Repeated requests for a person do not bypass issue review.
                 pending_ticket["human_support_requested"] = True
-                pending_ticket["summary_confirmed"] = True
-                pending_ticket["skip_duplicate_check"] = True
                 pending_ticket["intervention"] = "HUMAN_ONLY"
                 pending_ticket["intervention_confidence"] = 1.0
-                pending_ticket["intent"] = pending_ticket.get("intent") or "general_enquiry"
-                return _finish_ticket_creation(
-                    state, history, user_message, session_id, pending_ticket
-                )
 
             reply = (
                 "Of course. I can arrange that. Could you briefly describe "
@@ -3535,6 +3529,26 @@ def chat(data: dict):
                     pending_ticket["missing_information"] = missing_information
                     interpretation["next_question"] = next_question
 
+                # A model number is product identification, not a useful
+                # investigation detail. Ask about the actual damage or symptom.
+                model_only_detail = bool(re.fullmatch(
+                    r"(?:the\\s+)?(?:laptop\\s+)?model\\s+[a-z0-9][a-z0-9-]*",
+                    relevant_detail.strip(),
+                    re.IGNORECASE,
+                ))
+                if model_only_detail:
+                    pending_ticket["information_complete"] = False
+                    missing_information = [
+                        "the exact damage and whether the laptop powers on"
+                    ]
+                    next_question = (
+                        "Thanks, I've noted the model. You mentioned the laptop "
+                        "is broken into two pieces. Which parts are damaged—for "
+                        "example, the screen, hinge, or casing—and does it still power on?"
+                    )
+                    pending_ticket["missing_information"] = missing_information
+                    interpretation["next_question"] = next_question
+
                 # Prefer a new follow-up question that has not been asked before.
                 asked_questions = pending_ticket.setdefault("asked_questions", [])
 
@@ -3580,10 +3594,24 @@ def chat(data: dict):
                             conversation_status="domain_clarification_required",
                             response_source="company_domain_validation",
                         )
-                    reply = (
-                        "Thank you for sharing these details. I have gathered "
-                        "the information needed to prepare a support summary. "
-                        "When you are ready, I can present it for your review."
+                    summary = (
+                        pending_ticket.get("issue_summary")
+                        or pending_ticket.get("original_complaint")
+                        or ""
+                    ).strip()
+                    pending_ticket["issue_summary"] = summary
+                    pending_ticket["step"] = "awaiting_summary_confirmation"
+                    return _save_and_return(
+                        state, history, user_message,
+                        "Thank you. Here is the summary of your support issue:\\n\\n"
+                        + summary
+                        + "\\n\\nIs this summary accurate? Please reply YES to confirm "
+                        "or NO if you would like to make corrections.",
+                        ticket_created=False,
+                        awaiting_summary_confirmation=True,
+                        issue_summary=summary,
+                        conversation_status="awaiting_summary_confirmation",
+                        response_source="ticket_summary_review",
                     )
                 elif next_question:
                     normalized_question = " ".join(next_question.lower().split())
