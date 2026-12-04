@@ -1,6 +1,8 @@
 
 import json
 import random
+import shutil
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +18,7 @@ from sklearn.metrics import accuracy_score, classification_report
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATASET_PATH = BASE_DIR / "data" / "intent_dataset.csv"
 MODEL_PATH = Path(__file__).resolve().parent / "bert_intent_model"
+CANDIDATE_MODEL_PATH = Path(__file__).resolve().parent / "bert_intent_model_candidate"
 
 MODEL_NAME = "google-bert/bert-base-uncased"
 
@@ -46,6 +49,12 @@ df["label"] = df["intent"].map(label_to_id)
 
 print("Total examples:", len(df))
 print("Intent categories:", labels)
+
+# Train into a separate directory so an interrupted run cannot damage the
+# currently deployed complaint classifier.
+if CANDIDATE_MODEL_PATH.exists():
+    shutil.rmtree(CANDIDATE_MODEL_PATH)
+CANDIDATE_MODEL_PATH.mkdir(parents=True, exist_ok=True)
 
 # Split: 70% training, 15% validation, 15% testing
 train_texts, remaining_texts, train_labels, remaining_labels = (
@@ -181,17 +190,17 @@ for epoch in range(EPOCHS):
     if val_accuracy > best_val_accuracy:
         best_val_accuracy = val_accuracy
 
-        MODEL_PATH.mkdir(parents=True, exist_ok=True)
-        model.save_pretrained(MODEL_PATH)
-        tokenizer.save_pretrained(MODEL_PATH)
+        CANDIDATE_MODEL_PATH.mkdir(parents=True, exist_ok=True)
+        model.save_pretrained(CANDIDATE_MODEL_PATH)
+        tokenizer.save_pretrained(CANDIDATE_MODEL_PATH)
 
-        with open(MODEL_PATH / "labels.json", "w") as file:
+        with open(CANDIDATE_MODEL_PATH / "labels.json", "w") as file:
             json.dump(label_to_id, file, indent=4)
 
 # Load best validation model
 print("\nLoading best model for final testing...")
 
-model = AutoModelForSequenceClassification.from_pretrained(MODEL_PATH)
+model = AutoModelForSequenceClassification.from_pretrained(CANDIDATE_MODEL_PATH)
 model.to(device)
 model.eval()
 
@@ -231,4 +240,23 @@ print(classification_report(
 ))
 
 print("\nBERT training completed!")
-print("Model saved at:", MODEL_PATH)
+print("Candidate model saved at:", CANDIDATE_MODEL_PATH)
+
+# Promote only after training and held-out split evaluation completed.
+backup_path = Path(__file__).resolve().parent / (
+    "bert_intent_model_backup_" + datetime.now().strftime("%Y%m%d_%H%M%S")
+)
+had_previous_model = MODEL_PATH.exists()
+
+try:
+    if had_previous_model:
+        MODEL_PATH.rename(backup_path)
+    CANDIDATE_MODEL_PATH.rename(MODEL_PATH)
+except Exception:
+    if had_previous_model and backup_path.exists() and not MODEL_PATH.exists():
+        backup_path.rename(MODEL_PATH)
+    raise
+
+print("Active complaint model updated at:", MODEL_PATH)
+if had_previous_model:
+    print("Previous model backup retained at:", backup_path)
