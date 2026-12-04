@@ -1530,14 +1530,17 @@ def _get_ticket_intake_fields(company_id, intent):
         # it only to delivery-related tickets when the company has not already
         # configured an equivalent required field for that category.
         is_delivery_category = normalized_category == "delivery shipping"
-        has_order_reference = any(
-            str(field.get("key") or "").lower() in {
+        order_reference_fields = [
+            field for field in fields
+            if str(field.get("key") or "").lower() in {
                 "order_id", "order_number", "order_reference"
             }
             or "order number" in str(field.get("label") or "").lower()
-            for field in fields
-        )
-        if is_delivery_category and not has_order_reference:
+        ]
+        if is_delivery_category and order_reference_fields:
+            for field in order_reference_fields:
+                field["required"] = True
+        if is_delivery_category and not order_reference_fields:
             fields.append({
                 "key": "order_number",
                 "label": "Order number",
@@ -1650,19 +1653,19 @@ def _finish_ticket_creation(state, history, user_message, session_id, pending_ti
             summary = "We still need a clear description of the problem."
         pending_ticket["issue_summary"] = summary
         pending_ticket["step"] = "awaiting_summary_confirmation"
+        pending_ticket["step"] = "awaiting_anything_else"
         reply = (
-            "Here is the support summary so far:\n\n"
-            f"{summary}\n\n"
-            "Please reply YES to confirm this summary or NO to correct it. "
-            "I won't create the ticket until you confirm."
+            "Thank you. I have the key details. Is there anything else "
+            "you'd like our support team to know before I prepare the "
+            "summary? If not, reply NO."
         )
         return _save_and_return(
             state, history, user_message, reply,
             ticket_created=False,
-            awaiting_summary_confirmation=True,
+            awaiting_additional_details=True,
             issue_summary=summary,
-            conversation_status="awaiting_summary_confirmation",
-            response_source="ticket_summary_confirmation_guard",
+            conversation_status="checking_for_additional_information",
+            response_source="ticket_anything_else_guard",
         )
 
     email = pending_ticket.get("customer_email")
