@@ -1178,6 +1178,35 @@ class TicketConversationTests(unittest.TestCase):
         self.assertIn("order number", question.lower())
         self.assertIn("trace it", question.lower())
 
+    def test_order_id_reply_is_saved_without_restarting_ticket_flow(self):
+        state = main.conversation_states[self.session_id]
+        state["pending_ticket"] = {
+            "original_complaint": "My new laptop arrived broken into two pieces.",
+            "additional_details": "",
+            "detail_messages": [],
+            "issue_summary": "My new laptop arrived broken into two pieces.",
+            "intent": "PRODUCT_ISSUE",
+            "intervention": "REQUIRED",
+            "intervention_confidence": 0.9,
+            "step": "additional_details",
+        }
+        state["history"] = [
+            {"role": "assistant", "content": "Please share your order ID."}
+        ]
+
+        result = self.send_message("od111111111123")
+
+        pending = state["pending_ticket"]
+        self.assertFalse(result["ticket_created"])
+        self.assertEqual(
+            pending["custom_fields"]["order_number"], "od111111111123"
+        )
+        self.assertEqual(
+            pending["custom_fields"]["order_id"], "od111111111123"
+        )
+        self.assertIn("outer packaging", result["reply"].lower())
+        self.assertEqual(pending["step"], "additional_details")
+
     def test_laptop_first_followup_uses_professional_specific_wording(self):
         question = main._first_investigation_question(
             "I have an issue with my laptop."
