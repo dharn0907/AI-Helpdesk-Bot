@@ -212,9 +212,9 @@ export default function CompanyAccess({ onComplete }) {
   };
 
   return (
-    <div style={styles.page}>
-      <div style={styles.panel}>
-        <div style={{ color: "#2563eb", fontWeight: "700", marginBottom: "18px" }}>
+    <div className="company-access-page" style={styles.page}>
+      <div className="company-access-card" style={styles.panel}>
+        <div className="company-access-brand" style={{ color: "#2563eb", fontWeight: "700", marginBottom: "18px" }}>
           AI HELPDESK
         </div>
 
@@ -229,6 +229,7 @@ export default function CompanyAccess({ onComplete }) {
 
             <form onSubmit={sendOtp}>
               <input
+                className="company-access-input"
                 style={styles.input}
                 type="email"
                 placeholder="Enter your email address"
@@ -237,7 +238,7 @@ export default function CompanyAccess({ onComplete }) {
                 required
                 autoFocus
               />
-              <button style={styles.button} disabled={loading}>
+              <button className="company-access-primary" style={styles.button} disabled={loading}>
                 {loading ? "Sending OTP..." : "Get OTP"}
               </button>
             </form>
@@ -256,6 +257,7 @@ export default function CompanyAccess({ onComplete }) {
 
             <form onSubmit={verifyOtp}>
               <input
+                className="company-access-input"
                 style={styles.input}
                 type="text"
                 inputMode="numeric"
@@ -272,6 +274,7 @@ export default function CompanyAccess({ onComplete }) {
             </form>
 
             <button
+              className="company-access-secondary"
               style={styles.secondary}
               onClick={() => {
                 setStep("email");
@@ -339,6 +342,7 @@ export default function CompanyAccess({ onComplete }) {
               </form>
             ) : (
               <button
+                className="company-access-secondary"
                 style={styles.secondary}
                 onClick={() => {
                   setShowCreate(true);
