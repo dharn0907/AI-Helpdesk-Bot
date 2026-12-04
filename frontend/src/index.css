@@ -1061,3 +1061,111 @@ main.company-admin-content.section-bot-configuration #workspace-bot-config {
   .bot-preview-header { padding:12px !important; }
   .bot-preview-clear { padding:7px 9px; }
 }
+
+
+/* Final preview overrides: user messages have no avatar, so never style their
+   bubble as the first-child avatar element. */
+.bot-preview-full .bot-preview-header {
+  display:flex !important;
+  flex-direction:row !important;
+  align-items:center !important;
+  justify-content:space-between !important;
+  gap:16px !important;
+  width:100% !important;
+}
+.bot-preview-full .bot-preview-brand {
+  display:flex !important;
+  flex:0 1 auto !important;
+  min-width:0 !important;
+  align-items:center !important;
+}
+.bot-preview-full .bot-preview-header-actions {
+  display:flex !important;
+  flex:0 0 auto !important;
+  flex-direction:row !important;
+  align-items:center !important;
+  justify-content:flex-end !important;
+  flex-wrap:nowrap !important;
+  margin-left:auto !important;
+}
+.bot-preview-full .bot-preview-messages {
+  display:flex !important;
+  flex-direction:column !important;
+  align-items:stretch !important;
+  width:100% !important;
+  min-width:0 !important;
+}
+.bot-preview-full .bot-preview-message {
+  display:flex !important;
+  flex:0 0 auto !important;
+  width:100% !important;
+  min-width:0 !important;
+  align-items:flex-end !important;
+}
+.bot-preview-full .bot-preview-message.bot,
+.bot-preview-full .bot-preview-message.error {
+  justify-content:flex-start !important;
+}
+.bot-preview-full .bot-preview-message.user {
+  justify-content:flex-end !important;
+}
+.bot-preview-full .bot-preview-message .bot-preview-bubble {
+  display:block !important;
+  flex:0 1 auto !important;
+  width:auto !important;
+  min-width:0 !important;
+  max-width:min(78%, 850px) !important;
+  height:auto !important;
+  min-height:0 !important;
+  padding:12px 16px !important;
+  white-space:pre-wrap !important;
+  overflow-wrap:anywhere !important;
+  word-break:normal !important;
+  font-size:15px !important;
+  line-height:1.6 !important;
+}
+.bot-preview-full .bot-preview-message.user .bot-preview-bubble {
+  width:fit-content !important;
+  max-width:min(78%, 850px) !important;
+  min-width:40px !important;
+  height:auto !important;
+  flex:0 1 auto !important;
+}
+.bot-preview-full .bot-preview-message .bot-preview-message-avatar {
+  display:grid !important;
+  flex:0 0 32px !important;
+  width:32px !important;
+  min-width:32px !important;
+  max-width:32px !important;
+  height:32px !important;
+}
+.bot-preview-full .bot-preview-form {
+  display:flex !important;
+  flex-direction:row !important;
+  align-items:center !important;
+  width:100% !important;
+  min-width:0 !important;
+  box-sizing:border-box !important;
+  gap:12px !important;
+}
+.bot-preview-full .bot-preview-form input {
+  display:block !important;
+  flex:1 1 0% !important;
+  width:100% !important;
+  min-width:0 !important;
+  box-sizing:border-box !important;
+}
+.bot-preview-full .bot-preview-form button {
+  display:inline-flex !important;
+  flex:0 0 104px !important;
+  width:104px !important;
+  min-width:104px !important;
+  justify-content:center !important;
+}
+@media (max-width:700px) {
+  .bot-preview-full .bot-preview-header { align-items:flex-start !important; }
+  .bot-preview-full .bot-preview-header-actions { gap:6px !important; }
+  .bot-preview-full .bot-preview-message .bot-preview-bubble,
+  .bot-preview-full .bot-preview-message.user .bot-preview-bubble { max-width:88% !important; }
+  .bot-preview-full .bot-preview-form button { flex-basis:82px !important; width:82px !important; min-width:82px !important; }
+}
