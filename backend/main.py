@@ -4813,16 +4813,18 @@ def chat(data: dict):
             r"damaged|defective|not working|doesn't work|does not work|"
             r"won't work|will not work|failed|missing|wrong|different|"
             r"overheating|crashing|freezing|stuck|error|unable to|"
-            r"can't|cannot|doesn't turn|won't turn)\b",
+            r"can't|cannot|doesn't turn|won't turn)\b|"
+            r"\b(?:ordered|bought|purchased)\b.{0,100}\bbut\b.{0,60}"
+            r"\b(?:received|got)\b",
             latest_clarification,
         ))
         if purchase_or_identification_only:
             state["awaiting_issue_details"] = True
             return _save_and_return(
                 state, history, user_message,
-                "Thanks for identifying the product. What exactly is going "
-                "wrong with it? Please describe what you notice when you try "
-                "to use it.",
+                "Thanks for identifying the product. What is going wrong "
+                "with it? Please describe what you notice when you try to "
+                "use it.",
                 ticket_created=False,
                 awaiting_issue_details=True,
                 conversation_status="clarifying_support_issue",
@@ -5225,7 +5227,7 @@ def chat(data: dict):
                 state["awaiting_issue_details"] = True
                 reply = (
                     "I can help check that. Which electronics product are you "
-                    "having trouble with, and what exactly is happening?"
+                    "having trouble with, and what is going wrong?"
                 )
                 status = "domain_clarification_required"
             return _save_and_return(
