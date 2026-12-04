@@ -852,6 +852,15 @@ main.company-admin-content.section-overview > div > #workspace-overview > div:nt
 main.company-admin-content.section-overview > div > #workspace-overview strong { color:#2f6fa9 !important; font-size:30px !important; }
 main.company-admin-content.section-overview > div > #workspace-overview button { background:#4e91ce !important; }
 
+/* Bot Configuration is nested inside a form, so hide/show it explicitly.
+   The other workspace sections are direct children and use the rules above. */
+main.company-admin-content #workspace-bot-config {
+  display: none !important;
+}
+main.company-admin-content.section-bot-configuration #workspace-bot-config {
+  display: block !important;
+}
+
 /* Chatbot preview: a dedicated full-window chat surface */
 .full-screen-preview {
   min-height:100vh; display:flex; flex-direction:column; background:#f3f8ff;
