@@ -4791,7 +4791,7 @@ def chat(data: dict):
                         company_config.get("what_this_bot_helps_with") or ""
                     )
                     scope_product_match = re.search(
-                        r"\\b([A-Za-z][A-Za-z -]{1,35}?)\\s+products?\\b",
+                        r"\b([A-Za-z][A-Za-z -]{1,35}?)\s+products?\b",
                         configured_scope,
                         re.IGNORECASE,
                     )
