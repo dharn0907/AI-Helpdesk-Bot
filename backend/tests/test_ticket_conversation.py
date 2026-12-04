@@ -1203,6 +1203,15 @@ class TicketConversationTests(unittest.TestCase):
         self.assertIn("outer packaging", result["reply"].lower())
         self.assertEqual(pending["step"], "additional_details")
 
+    def test_broken_into_two_pieces_gets_damage_specific_followup(self):
+        question = main._first_investigation_question(
+            "I bought a laptop. It is broken into 2."
+        )
+        self.assertIn("broken into two pieces", question.lower())
+        self.assertIn("which parts have separated", question.lower())
+        self.assertIn("when the package was delivered", question.lower())
+        self.assertNotIn("in your own words", question.lower())
+
     def test_laptop_first_followup_uses_professional_specific_wording(self):
         question = main._first_investigation_question(
             "I have an issue with my laptop."
