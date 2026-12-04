@@ -1204,6 +1204,7 @@ export default function AdminDashboard({ onBack, session, chatbot, activeSection
                 </p>
               )}
             </section>
+            {activeSection === "bot-configuration" && (
             <form onSubmit={saveConfiguration}>
               <section style={{
                 background: "#fff",
@@ -1257,6 +1258,7 @@ export default function AdminDashboard({ onBack, session, chatbot, activeSection
                 </button>
               </section>
             </form>
+            )}
 
             <section style={{
               background: "#fff",
