@@ -1352,6 +1352,15 @@ def _first_investigation_question(complaint):
             "Thank you for explaining the payment concern. What happened when "
             "you made the payment, and what result did you expect?"
         )
+    if re.search(
+        r"\b(?:broken\s+into\s+(?:two|2)(?:\s+pieces?)?|broken\s+in\s+half|"
+        r"split\s+into\s+(?:two|2)\s+pieces|snapped\s+in\s+two)\b",
+        text,
+    ):
+        return (
+            "I understand the laptop is broken into two pieces. Which parts "
+            "have separated, and can it still power on?"
+        )
     if re.search(r"\b(delivery|shipping|shipment|order|package)\b", text):
         return (
             "I understand this is about your order or delivery. To help the "
@@ -1424,6 +1433,7 @@ def _start_ticket_collection(
         "human_support_requested": bool(existing_pending.get("human_support_requested")),
         "step": "additional_details",
         "custom_fields": existing_pending.get("custom_fields", {}),
+        "asked_questions": existing_pending.get("asked_questions", []),
     }
     # Collect every company-configured required field as soon as the
     # complaint intent is known. This includes category-specific fields
@@ -1440,6 +1450,13 @@ def _start_ticket_collection(
             state, history, user_message,
             state["pending_ticket"], first_required_field,
         )
+    if reply and "?" in reply:
+        normalized_reply = " ".join(reply.casefold().split())
+        if not any(
+            " ".join(str(question).casefold().split()) == normalized_reply
+            for question in state["pending_ticket"]["asked_questions"]
+        ):
+            state["pending_ticket"]["asked_questions"].append(reply)
     return _save_and_return(
         state,
         history,
@@ -1515,6 +1532,15 @@ def _ticket_additional_details_for_storage(pending_ticket, company_id=None):
         )
 
     return "\n\n".join(sections)
+
+
+def _ticket_intake_context(pending_ticket):
+    parts = [
+        pending_ticket.get("original_complaint") or "",
+        pending_ticket.get("additional_details") or "",
+        *(pending_ticket.get("detail_messages") or []),
+    ]
+    return " ".join(str(part).strip() for part in parts if str(part).strip())
 
 
 def _get_ticket_intake_fields(company_id, intent, complaint=""):
@@ -1677,7 +1703,7 @@ def _ticket_email_required(company_id, intent, complaint=""):
 def _next_missing_ticket_field(pending_ticket, company_id, include_optional=False):
     values = pending_ticket.setdefault("custom_fields", {})
     skipped = set(pending_ticket.get("skipped_intake_fields") or [])
-    for field in _get_ticket_intake_fields(company_id, pending_ticket.get("intent"), pending_ticket.get("original_complaint", "")):
+    for field in _get_ticket_intake_fields(company_id, pending_ticket.get("intent"), _ticket_intake_context(pending_ticket)):
         key = field.get("key")
         if key in skipped:
             continue
@@ -1692,14 +1718,14 @@ def _next_missing_ticket_field(pending_ticket, company_id, include_optional=Fals
 def _ticket_custom_fields_for_storage(pending_ticket, company_id):
     values = pending_ticket.get("custom_fields") or {}
     labels = {}
-    for field in _get_ticket_intake_fields(company_id, pending_ticket.get("intent"), pending_ticket.get("original_complaint", "")):
+    for field in _get_ticket_intake_fields(company_id, pending_ticket.get("intent"), _ticket_intake_context(pending_ticket)):
         key = field.get("key")
         if key in values and key != "email" and field.get("type") != "email":
             labels[field.get("label") or key] = values[key]
     # Retain any values from older or removed field definitions.
     for key, value in values.items():
         if key not in {
-            field.get("key") for field in _get_ticket_intake_fields(company_id, pending_ticket.get("intent"), pending_ticket.get("original_complaint", ""))
+            field.get("key") for field in _get_ticket_intake_fields(company_id, pending_ticket.get("intent"), _ticket_intake_context(pending_ticket))
         }:
             labels[key] = value
     return labels
@@ -1746,7 +1772,7 @@ def _finish_ticket_creation(state, history, user_message, session_id, pending_ti
     # my order"). Do not let that early prediction determine the final ticket
     # category. Reclassify using the customer's complete complaint and answers.
     classification_parts = [
-        pending_ticket.get("original_complaint", ""),
+        _ticket_intake_context(pending_ticket),
         *(pending_ticket.get("detail_messages") or []),
         pending_ticket.get("additional_details", ""),
     ]
@@ -2500,7 +2526,7 @@ def chat(data: dict):
 
     if pending_ticket and current_step == "collecting_custom_fields":
         field_key = pending_ticket.get("current_intake_field")
-        field = next((item for item in _get_ticket_intake_fields(state.get("company_id"), pending_ticket.get("intent"), pending_ticket.get("original_complaint", "")) if item.get("key") == field_key), None)
+        field = next((item for item in _get_ticket_intake_fields(state.get("company_id"), pending_ticket.get("intent"), _ticket_intake_context(pending_ticket)) if item.get("key") == field_key), None)
         if not field:
             pending_ticket.pop("current_intake_field", None)
             pending_ticket["step"] = "additional_details"
@@ -2618,6 +2644,20 @@ def chat(data: dict):
         else:
             pending_ticket.setdefault("custom_fields", {})[field_key] = value
         pending_ticket.pop("current_intake_field", None)
+        if pending_ticket.get("intake_stage") == "investigation":
+            pending_ticket.pop("intake_stage", None)
+            pending_ticket["step"] = "additional_details"
+            followup = _first_investigation_question(
+                _ticket_intake_context(pending_ticket)
+            )
+            pending_ticket.setdefault("asked_questions", []).append(followup)
+            return _save_and_return(
+                state, history, user_message, followup,
+                ticket_created=False,
+                awaiting_additional_details=True,
+                conversation_status="collecting_additional_details",
+                response_source="ticket_investigation_resumed_after_required_field",
+            )
         if pending_ticket.get("intake_stage") == "initial_contact":
             next_global_field = _next_missing_global_ticket_field(
                 pending_ticket, state.get("company_id")
@@ -2889,7 +2929,7 @@ def chat(data: dict):
             state["human_escalation_count"] = escalation_count
 
             email = pending_ticket.get("customer_email") or state.get("customer_email")
-            if _ticket_email_required(state.get("company_id"), pending_ticket.get("intent"), pending_ticket.get("original_complaint", "")) and (not email or not valid_email(email)):
+            if _ticket_email_required(state.get("company_id"), pending_ticket.get("intent"), _ticket_intake_context(pending_ticket)) and (not email or not valid_email(email)):
                 pending_ticket["step"] = "customer_email"
                 state["human_escalation_count"] = min(escalation_count, 2)
                 return _save_and_return(
@@ -3569,7 +3609,7 @@ def chat(data: dict):
                 interpretation["relevant_details"] = user_message.strip()
                 interpretation["issue_summary"] = (
                     pending_ticket.get("issue_summary")
-                    or pending_ticket.get("original_complaint", "")
+                    or _ticket_intake_context(pending_ticket)
                 )
                 interpretation["needs_clarification"] = False
                 interpretation["clarification_question"] = ""
@@ -3735,6 +3775,20 @@ def chat(data: dict):
 
                 if new_summary:
                     pending_ticket["issue_summary"] = new_summary
+
+                # Purchase context can emerge after the initial contact
+                # fields have already been collected. Re-check required fields
+                # on each new detail and request newly relevant order IDs now.
+                newly_relevant_field = _next_missing_ticket_field(
+                    pending_ticket, state.get("company_id"),
+                    include_optional=False,
+                )
+                if newly_relevant_field:
+                    pending_ticket["intake_stage"] = "investigation"
+                    return _ask_for_ticket_field(
+                        state, history, user_message, pending_ticket,
+                        newly_relevant_field,
+                    )
 
                 pending_ticket["missing_information"] = (
                     missing_information
