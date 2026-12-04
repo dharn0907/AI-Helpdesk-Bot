@@ -1652,7 +1652,6 @@ def _finish_ticket_creation(state, history, user_message, session_id, pending_ti
         if not summary:
             summary = "We still need a clear description of the problem."
         pending_ticket["issue_summary"] = summary
-        pending_ticket["step"] = "awaiting_summary_confirmation"
         pending_ticket["step"] = "awaiting_anything_else"
         reply = (
             "Thank you. I have the key details. Is there anything else "
