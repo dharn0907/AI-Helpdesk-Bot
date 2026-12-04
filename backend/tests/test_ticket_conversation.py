@@ -1235,6 +1235,71 @@ class TicketConversationTests(unittest.TestCase):
         self.assertIn("what happens when you try to use", result["reply"].lower())
 
     @patch("main.interpret_ticket_message")
+    @patch("main.interpret_ticket_message")
+    def test_model_identifier_alone_cannot_complete_damage_investigation(
+        self, mock_interpret
+    ):
+        mock_interpret.return_value = {
+            "action": "ADD_DETAIL",
+            "confidence": 0.99,
+            "relevant_details": "Model A",
+            "issue_summary": "The customer's laptop is broken. Model A.",
+            "missing_information": [],
+            "next_question": "",
+            "information_complete": True,
+            "needs_clarification": False,
+            "clarification_question": "",
+            "contradictions": [],
+            "corrections": [],
+        }
+        pending = main.conversation_states[self.session_id]["pending_ticket"]
+        pending["original_complaint"] = "My laptop is broken into two pieces."
+        pending["issue_summary"] = pending["original_complaint"]
+        pending["detail_messages"] = []
+        pending["additional_details"] = ""
+        pending["step"] = "additional_details"
+
+        result = self.send_message("Model A")
+
+        self.assertFalse(result["ticket_created"])
+        self.assertEqual(
+            result["conversation_status"], "collecting_additional_details"
+        )
+        self.assertNotIn("awaiting_summary_confirmation", result)
+        self.assertIn("which parts are damaged", result["reply"].lower())
+        self.assertIn("does it still power on", result["reply"].lower())
+
+    def test_ticket_creation_guard_displays_summary_before_creating(self):
+        pending = main.conversation_states[self.session_id]["pending_ticket"]
+        pending["summary_confirmed"] = False
+        pending["step"] = "additional_details"
+
+        result = main._finish_ticket_creation(
+            main.conversation_states[self.session_id],
+            main.conversation_states[self.session_id]["history"],
+            "Create the ticket now",
+            self.session_id,
+            pending,
+        )
+
+        self.assertFalse(result["ticket_created"])
+        self.assertTrue(result["awaiting_summary_confirmation"])
+        self.assertEqual(pending["step"], "awaiting_summary_confirmation")
+        self.assertIn("here is the support summary", result["reply"].lower())
+        self.assertIn("reply yes", result["reply"].lower())
+
+    def test_immediate_human_ticket_request_does_not_bypass_summary(self):
+        pending = main.conversation_states[self.session_id]["pending_ticket"]
+        pending["human_support_requested"] = True
+        pending["step"] = "additional_details"
+
+        result = self.send_message("Please raise the ticket now.")
+
+        self.assertFalse(result["ticket_created"])
+        self.assertNotIn("summary_confirmed", pending)
+        self.assertEqual(pending["step"], "additional_details")
+        self.assertIn("accurate summary", result["reply"].lower())
+
     def test_im_done_cannot_complete_investigation_without_any_new_detail(
         self, mock_interpret
     ):
