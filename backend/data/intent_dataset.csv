@@ -1260,3 +1260,38 @@ The payment did not go through when I tried to place my order,payment_issue
 "My wallet balance was reduced during checkout, but the payment failed.",payment_issue
 "I need help correcting a duplicate charge for the same purchase.",payment_issue
 "The transaction is unsuccessful even though I have sufficient funds.",payment_issue
+"I ordered a strawberry ice cream but the delivery contained vanilla instead.",delivery_issue
+"I ordered a Lenovo laptop but the package contained an HP laptop.",delivery_issue
+"The item delivered is a different model from the one shown on my order confirmation.",delivery_issue
+"I ordered a blue shirt but received a red shirt.",delivery_issue
+"My parcel contains someone else's order instead of the product I purchased.",delivery_issue
+"I ordered two products but the package contains a different item.",delivery_issue
+"The courier delivered the wrong size even though my order confirmation shows the correct size.",delivery_issue
+"I received a different phone model from the one I paid for.",delivery_issue
+"The package arrived, but the product inside is not the item I selected at checkout.",delivery_issue
+"I ordered a vegetarian meal but the delivered order was a non-vegetarian meal.",delivery_issue
+"I received vanilla ice cream instead of the strawberry flavour I ordered.",delivery_issue
+"The shipment contains the wrong brand and model compared with my confirmed order.",delivery_issue
+"My order was delivered to me, but it contains a completely different product.",delivery_issue
+"The parcel has the wrong colour and variant from the order I placed.",delivery_issue
+"I paid for the correct item but the seller shipped a different item.",delivery_issue
+"One product in my delivery was substituted with an item I never ordered.",delivery_issue
+"The delivered package has the wrong quantity of items compared with my order.",delivery_issue
+"I received a different size of shoes from the size on my order.",delivery_issue
+"The package was delivered, but the contents do not match my purchase.",delivery_issue
+"The order is marked delivered, but the item inside is not what I ordered.",delivery_issue
+"I received the exact laptop model I ordered, but its screen is cracked.",product_issue
+"The correct flavour and product arrived, but the container was damaged and leaking.",product_issue
+"My delivered phone is the right model, but it does not switch on.",product_issue
+"The correct item was delivered, but it has a manufacturing defect.",product_issue
+"I received the laptop I selected, but its keyboard is faulty.",product_issue
+"The product matches my order, but it arrived physically broken.",product_issue
+"The correct appliance was delivered, but its motor does not work.",product_issue
+"I got the correct shirt, but it has a torn seam and stains.",product_issue
+"The delivered device is the correct model, but the battery will not charge.",product_issue
+"The right product arrived, but it is defective and unusable.",product_issue
+"I was charged for two orders although I placed only one order.",payment_issue
+"The checkout charged me but did not create an order confirmation.",payment_issue
+"My payment failed and the order was never placed.",payment_issue
+"The amount deducted from my account is higher than the displayed order total.",payment_issue
+"I cannot complete payment because the payment gateway keeps declining the transaction.",payment_issue
