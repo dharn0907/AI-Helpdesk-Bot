@@ -3412,7 +3412,7 @@ def chat(data: dict):
                     # inviting summary review. This prevents unrelated products
                     # (for example, cake complaints for an electronics company)
                     # from progressing into ticket creation.
-                    complete_domain_text = "\\n".join(
+                    complete_domain_text = "\n".join(
                         part for part in [
                             str(pending_ticket.get("original_complaint") or "").strip(),
                             str(pending_ticket.get("additional_details") or "").strip(),
