@@ -4620,9 +4620,8 @@ def chat(data: dict):
             reply = (
                 _domain_rejection_message()
                 if domain_decision == "OUT_OF_DOMAIN"
-                else "I couldn't confirm that this issue relates to the company's services. "
-                     "Could you explain how it is connected to the company's website, "
-                     "products, or services?"
+                else "Was this an order placed with our company? If so, which product "
+                     "did you order, and what went wrong?"
             )
             return _save_and_return(
                 state, history, user_message, reply,
