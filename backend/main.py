@@ -1705,6 +1705,11 @@ def _next_missing_ticket_field(pending_ticket, company_id, include_optional=Fals
     skipped = set(pending_ticket.get("skipped_intake_fields") or [])
     for field in _get_ticket_intake_fields(company_id, pending_ticket.get("intent"), _ticket_intake_context(pending_ticket)):
         key = field.get("key")
+        # Global contact fields are collected by
+        # _next_missing_global_ticket_field(). Do not re-request the default
+        # email field during every investigation turn for an existing ticket.
+        if key == "email" or field.get("type") == "email":
+            continue
         if key in skipped:
             continue
         if not field.get("required", False) and not include_optional:
@@ -3909,6 +3914,13 @@ def chat(data: dict):
                             "delivered, or did the damage happen after you received it?"
                         )
                     pending_ticket["missing_information"] = missing_information
+                    # Severe-damage and other backend safeguards may replace
+                    # the model's next question. Refresh the local variable
+                    # before choosing the response, or the generic LLM reply
+                    # path can override the targeted diagnostic question.
+                    next_question = (
+                        interpretation.get("next_question") or ""
+                    ).strip()
 
                 # Prefer a new follow-up question that has not been asked before.
                 asked_questions = pending_ticket.setdefault("asked_questions", [])
