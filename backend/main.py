@@ -3909,7 +3909,7 @@ def chat(data: dict):
                         ]
                         interpretation["next_question"] = (
                             "I understand it is badly damaged. Which parts are damaged, "
-                            "and does the laptop still power on?"
+                            "and does it still power on?"
                         )
                     elif not has_delivery_condition:
                         pending_ticket["information_complete"] = False
