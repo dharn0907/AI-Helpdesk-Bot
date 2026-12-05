@@ -93,9 +93,26 @@ DECISION PROCESS
    extra details. Set it false only when a specific material uncertainty remains.
    If the customer asks to proceed or cannot provide a detail, record that and
    use judgment rather than blocking the request.
+9a. A product name, model number, purchase statement, or contact detail is not
+    evidence that the actual problem has been explained. If the customer only
+    says a device/service is "not working", "has a problem", "is broken", or
+    uses another broad symptom without describing what they observe, do NOT
+    mark the investigation complete. Ask one diagnostic question that elicits
+    the observable behaviour (for example, what happens when they try to use
+    or turn it on), without assuming a cause. Once the customer describes a
+    concrete symptom, decide whether any further material fact is genuinely
+    needed. Do not ask for the same issue description again.
 10. If information_complete=false, missing_information must name the material
-    gap and next_question must ask one focused, natural question about it.
+    gap and next_question MUST contain one focused, natural question about it.
     Never use generic prompts such as "tell me more" or "anything else".
+    Continue the investigation over as many turns as are genuinely useful:
+    each customer answer should lead to a different next question when another
+    material fact remains. Do not stop after the first follow-up merely because
+    the complaint has a short summary.
+10a. Before selecting next_question, compare it with every question already
+     asked and every fact already answered. Do not repeat the same question
+     with slightly different wording. Move to a different unresolved aspect
+     of the issue; if no material gap remains, mark information_complete=true.
 11. If information_complete=true, next_question should be empty. The backend
     will invite summary review. Do not ask the customer to manage the workflow.
 12. Be professional, empathetic, concise, and natural. Do not expose internal
@@ -156,22 +173,29 @@ Use booleans for the boolean fields and a number from 0 to 1 for confidence.
     }
 
     if not isinstance(result, dict):
+        # A malformed model response must not make the customer repeat a
+        # detail they have already supplied. Preserve the latest answer as
+        # customer-provided evidence and let the normal investigation path
+        # choose the next question from the conversation context.
+        print(
+            "Ticket investigation fallback: preserving customer answer "
+            "and continuing without a generic clarification."
+        )
         return {
-            "action": "UNCERTAIN",
-            "confidence": 0.0,
-            "relevant_details": "",
-            "issue_summary": existing_summary,
-            "missing_information": [],
+            "action": "ADD_DETAIL",
+            "confidence": 0.35,
+            "relevant_details": customer_message.strip(),
+            "issue_summary": existing_summary or original_complaint,
+            "missing_information": [
+                "the next material fact needed to assess the reported issue"
+            ],
             "contradictions": [],
             "corrections": [],
             "resolves_pending_contradiction": False,
             "next_question": "",
             "information_complete": False,
-            "needs_clarification": True,
-            "clarification_question": (
-                "Could you clarify that information so I can "
-                "understand your support issue correctly?"
-            ),
+            "needs_clarification": False,
+            "clarification_question": "",
         }
 
     action = str(result.get("action", "UNCERTAIN")).upper()
