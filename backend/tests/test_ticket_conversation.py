@@ -1,4 +1,4 @@
-﻿
+
 import unittest
 from unittest.mock import MagicMock, patch
 from types import SimpleNamespace
@@ -143,6 +143,60 @@ class TicketConversationTests(unittest.TestCase):
             "session_id": self.session_id,
             "bot_public_id": self.bot_public_id,
         })
+
+    @patch("main._classify_issue")
+    def test_purchase_context_is_preserved_when_next_turn_reports_damage(
+        self, mock_classify_issue
+    ):
+        state = main.conversation_states[self.session_id]
+        state.pop("pending_ticket", None)
+        state.pop("issue_messages", None)
+        state.pop("awaiting_issue_details", None)
+        mock_classify_issue.return_value = (
+            {"intent": "PRODUCT_ISSUE", "confidence": 0.95},
+            {"intervention": "AI_ASSISTED_HUMAN_REQUIRED", "confidence": 0.9},
+        )
+
+        with patch(
+            "main.classify_conversation_turn",
+            side_effect=[
+                {
+                    "category": "PURCHASE_CONTEXT",
+                    "safety_concern": False,
+                    "safety_type": "",
+                },
+                {
+                    "category": "CUSTOMER_ISSUE",
+                    "safety_concern": False,
+                    "safety_type": "",
+                },
+            ],
+        ), patch(
+            "main.classify_first_level_intent",
+            return_value={
+                "intent": "GENERAL_QUERY",
+                "confidence": 0.95,
+                "margin": 0.5,
+                "uncertain": False,
+            },
+        ):
+            first = self.send_message("I have ordered a laptop.")
+            self.assertEqual(
+                first["conversation_status"], "clarifying_purchase_context"
+            )
+
+            second = self.send_message("It is broken.")
+
+        pending = state["pending_ticket"]
+        self.assertIn("ordered a laptop", pending["original_complaint"].lower())
+        self.assertIn("it is broken", pending["original_complaint"].lower())
+        self.assertIn("ordered a laptop", state["last_customer_complaint"].lower())
+        self.assertFalse(second["ticket_created"])
+        self.assertNotEqual(
+            second["conversation_status"], "domain_clarification_required"
+        )
+        self.assertFalse(state.get("purchase_context_active"))
+        self.assertNotIn("purchase_context_messages", state)
 
     @patch("main.interpret_ticket_message")
     def test_add_relevant_detail(self, mock_interpret):
