@@ -5116,6 +5116,19 @@ def chat(data: dict):
     # keyword heuristic. It preserves the purchase context without opening
     # complaint intake until the customer explains what help is needed.
     if category == "PURCHASE_CONTEXT":
+        # Keep purchase details across turns. A later short message such as
+        # "it is broken" must be interpreted together with the product/order
+        # the customer has just identified.
+        if not state.get("purchase_context_active"):
+            state["purchase_context_messages"] = []
+        state["purchase_context_active"] = True
+        if user_message.strip():
+            state.setdefault("purchase_context_messages", []).append(
+                user_message.strip()
+            )
+        state["purchase_context_messages"] = state[
+            "purchase_context_messages"
+        ][-6:]
         return _save_and_return(
             state,
             history,
@@ -5429,11 +5442,20 @@ def chat(data: dict):
     print("FRESH COMPLAINT BRANCH TRACE:", state_key, "pending:", (state.get("pending_ticket") or {}).get("step"))
     if category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE"} and not state.get("pending_ticket"):
         prevalidated_complaint = state.get("domain_validated_complaint")
+        purchase_context = (
+            state.pop("purchase_context_messages", [])
+            if state.pop("purchase_context_active", False)
+            else []
+        )
         if prevalidated_complaint:
             # Keep the exact conversation that passed domain validation so
             # the next stage does not silently discard it or revalidate a
             # shorter, different message.
             state["issue_messages"] = [prevalidated_complaint]
+        elif purchase_context:
+            # A complaint such as "it is broken" is incomplete on its own.
+            # Validate it with the immediately preceding purchase context.
+            state["issue_messages"] = purchase_context + [user_message]
         elif category == "CUSTOMER_ISSUE" or not state.get("issue_messages"):
             state["issue_messages"] = [user_message]
         else:
