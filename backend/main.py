@@ -1838,12 +1838,19 @@ def _finish_ticket_creation(state, history, user_message, session_id, pending_ti
     # Normal conversations must collect every required field. On a validated
     # inactivity timeout, create the complaint with available information and
     # explicitly mark missing contact details for agent follow-up.
-    missing_field = (
-        None if state.get("_timeout_submission")
-        else _next_missing_ticket_field(
-            pending_ticket, state.get("company_id"), include_optional=True
+    missing_field = None
+    if not state.get("_timeout_submission"):
+        # Global contact fields (email, phone, etc.) are intentionally
+        # separate from investigation fields and must still be collected
+        # before a confirmed ticket is submitted.
+        missing_field = (
+            _next_missing_global_ticket_field(
+                pending_ticket, state.get("company_id")
+            )
+            or _next_missing_ticket_field(
+                pending_ticket, state.get("company_id"), include_optional=True
+            )
         )
-    )
     if missing_field:
         return _ask_for_ticket_field(state, history, user_message, pending_ticket, missing_field)
 
@@ -3902,7 +3909,7 @@ def chat(data: dict):
                         ]
                         interpretation["next_question"] = (
                             "I understand it is badly damaged. Which parts of the "
-                            "laptop have separated, and can it still power on?"
+                            "laptop are damaged, and does it still power on?"
                         )
                     elif not has_delivery_condition:
                         pending_ticket["information_complete"] = False
@@ -3970,9 +3977,14 @@ def chat(data: dict):
                     # Collect required category-specific information (such as
                     # an order number for delivery complaints) before summary
                     # review, rather than asking for it after the customer says YES.
-                    missing_required_field = _next_missing_ticket_field(
-                        pending_ticket, state.get("company_id"),
-                        include_optional=False,
+                    missing_required_field = (
+                        _next_missing_global_ticket_field(
+                            pending_ticket, state.get("company_id")
+                        )
+                        or _next_missing_ticket_field(
+                            pending_ticket, state.get("company_id"),
+                            include_optional=False,
+                        )
                     )
                     if missing_required_field:
                         return _ask_for_ticket_field(
