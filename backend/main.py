@@ -3908,8 +3908,8 @@ def chat(data: dict):
                             "which components are physically separated and whether the laptop is usable"
                         ]
                         interpretation["next_question"] = (
-                            "I understand it is badly damaged. Which parts of the "
-                            "laptop are damaged, and does it still power on?"
+                            "I understand it is badly damaged. Which parts are damaged, "
+                            "and does the laptop still power on?"
                         )
                     elif not has_delivery_condition:
                         pending_ticket["information_complete"] = False
