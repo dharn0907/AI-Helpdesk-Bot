@@ -1263,7 +1263,7 @@ class TicketConversationTests(unittest.TestCase):
         )
         self.assertIn("broken into two pieces", question.lower())
         self.assertIn("which parts have separated", question.lower())
-        self.assertIn("when the package was delivered", question.lower())
+        self.assertIn("can it still power on", question.lower())
         self.assertNotIn("in your own words", question.lower())
 
     @patch("main._next_missing_ticket_field")
@@ -1666,7 +1666,11 @@ class TicketConversationTests(unittest.TestCase):
         from services import ticket_conversation_service as service
 
         response = SimpleNamespace(content="This is not valid JSON")
-        with patch.object(service.conversation_llm, "invoke", return_value=response):
+        with patch.object(
+            service,
+            "conversation_llm",
+            SimpleNamespace(invoke=MagicMock(return_value=response)),
+        ):
             result = service.interpret_ticket_message(
                 customer_message="The screen is cracked.",
                 pending_ticket={
