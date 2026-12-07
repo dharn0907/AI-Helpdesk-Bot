@@ -464,7 +464,9 @@ PRODUCT AND CORRECTION TRACKING:
   semantically as a possible CUSTOMER_ISSUE, set needs_clarification to true,
   and write one specific follow-up question about that area. Do not ask them
   to identify an unrelated product category. The examples are explanatory,
-  not keyword triggers; classify meaning using the full context.
+  not keyword triggers; classify meaning using the full context. This
+  clarification rule does NOT apply when the customer has already described
+  a login/authentication failure; follow the highest-priority login rule.
 
 - Set needs_clarification to false only when the customer has provided enough
   concrete information to identify an actual negative experience or failure
@@ -481,22 +483,24 @@ PRODUCT AND CORRECTION TRACKING:
   or asks for help resolving a negative experience involving the company's
   products or services, classify it as CUSTOMER_ISSUE even when expressed
   indirectly or without standard complaint terminology.
-- A customer saying they cannot log in, sign in, access an account, or authenticate
-  is describing a real failure, not merely naming a topic. Classify it as
-  CUSTOMER_ISSUE when it is a new problem, or FOLLOW_UP_ISSUE when it continues
-  an existing case. This chatbot is embedded in the active company's website:
-  unless the customer explicitly says they are trying to access a different
-  third-party service, interpret an unspecified login/account-access failure
-  as referring to the active company's own website or customer account.
-  Do not ask which website, app, device, account, or service they mean merely
-  because they did not repeat the website's name. Treat the login failure as
-  sufficiently identified to begin investigating it (needs_clarification=false).
-  The next investigation question must address the failure itself, such as the
-  error or behaviour they see when attempting to sign in, selected naturally
-  from the full conversation and company context. Never ask them to identify
-  the website or repeat what they already said. Do not request passwords, OTPs,
-  or recovery codes. If they explicitly name a different third-party service,
-  clarify that relationship using context rather than assuming it is supported.
+- HIGHEST-PRIORITY LOGIN/ACCOUNT-ACCESS RULE (overrides the general
+  clarification rules above): when a customer says they have an issue/problem
+  related to logging in, cannot log in/sign in, login is not working, or they
+  cannot access their account, that is already a concrete failure. This
+  includes indirect wording such as "I have some issue related to log in".
+  Classify it as CUSTOMER_ISSUE (or FOLLOW_UP_ISSUE for an existing case),
+  set needs_clarification=false, and do not ask the customer to identify a
+  device, service, app, website, account type, or what they mean by login.
+  This chatbot is embedded in the active company's website. Unless the
+  customer explicitly identifies a different third-party service, the
+  account/login issue refers to the active company's own website/customer
+  account. The next question is an investigation question about what happens
+  during sign-in (for example, the error or behaviour they see), selected
+  naturally from the full conversation and company context. Never invent
+  concepts such as a "service account" or enterprise account type. Never ask
+  the customer to repeat the login problem. Do not request passwords, OTPs,
+  or recovery codes. If a different third-party service is explicitly named,
+  clarify its relationship using context rather than assuming it is supported.
 - When a purchase statement follows an earlier question about an issue,
   interpret it as an answer in that context rather than a new category.
 - Do not classify a normal product enquiry as a complaint.
