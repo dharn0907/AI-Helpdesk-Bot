@@ -1392,6 +1392,42 @@ class TicketConversationTests(unittest.TestCase):
         self.assertEqual(kwargs["company_id"], 42)
         self.assertIn("do not ask them to explain", kwargs["context"].lower())
 
+
+    @patch("services.llm_service.conversation_llm")
+    def test_login_failure_is_semantically_recognized_as_a_real_issue(
+        self, mock_llm
+    ):
+        from services.llm_service import classify_conversation_turn
+
+        mock_llm.invoke.return_value.content = """
+        {
+            "category": "CUSTOMER_ISSUE",
+            "confidence": 0.98,
+            "reason": "The customer cannot sign in.",
+            "issue_summary": "The customer cannot log in.",
+            "needs_clarification": true,
+            "clarification_question": "Which account, app, or website are you trying to sign in to?",
+            "safety_concern": false,
+            "safety_type": ""
+        }
+        """
+        history = [
+            {"role": "user", "content": "I need some help."},
+            {"role": "assistant", "content": "What do you need help with?"},
+            {"role": "user", "content": "I have some issue."},
+            {"role": "assistant", "content": "What issue are you experiencing?"},
+        ]
+        result = classify_conversation_turn(
+            customer_message="I cannot log in.",
+            conversation_history=history,
+            conversation_state={"issue_messages": ["I have some issue."]},
+        )
+        prompt = mock_llm.invoke.call_args.args[0]
+        self.assertEqual(result["category"], "CUSTOMER_ISSUE")
+        self.assertTrue(result["needs_clarification"])
+        self.assertIn("cannot log in", prompt.lower())
+        self.assertIn("which one they are trying", prompt.lower())
+        self.assertIn("I have some issue.", prompt)
     @patch("main._next_missing_ticket_field")
     @patch("main._ask_for_ticket_field")
     def test_start_collection_requests_category_required_field_immediately(
