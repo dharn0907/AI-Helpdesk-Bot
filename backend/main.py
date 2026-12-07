@@ -16,7 +16,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from routes.knowledge_base_routes import router as knowledge_base_router
 from routes.image import router as image_router
 from routes.ticket_routes import router as ticket_router
-from services.conversation_logging_service import save_conversation_exchange
+from services.conversation_logging_service import (
+    save_conversation_exchange,
+    save_chat_session_exchange,
+    get_chat_session_history,
+)
 from routes.company_routes import router as company_router
 from services.ticket_retrieval_service import (
     retrieve_solution,
@@ -1056,7 +1060,7 @@ def _save_and_return(state, history, user_message, reply, **payload):
     # exchange immediately; pending ticket workflow state remains separately
     # persisted by _persist_pending_ticket_state.
     try:
-        save_conversation_exchange(
+        save_chat_session_exchange(
             session_id=state.get("session_id"),
             company_id=state.get("company_id"),
             chatbot_id=state.get("chatbot_id"),
@@ -1958,7 +1962,7 @@ def _finish_ticket_creation(state, history, user_message, session_id, pending_ti
 
 @app.get("/chat/resume")
 def resume_ticket_conversation(session_id: str, bot_public_id: str):
-    """Restore the complete transcript for this chat session only."""
+    """Restore the complete customer-visible transcript for this chat session."""
     db = SessionLocal()
     try:
         from database.models import Chatbot
@@ -1969,31 +1973,16 @@ def resume_ticket_conversation(session_id: str, bot_public_id: str):
         if not chatbot:
             return {"messages": []}
 
-        conversation = db.query(Conversation).filter(
-            Conversation.company_id == chatbot.organization_id,
-            Conversation.chatbot_id == chatbot.id,
-            Conversation.session_id == session_id,
-        ).first()
-        if conversation:
-            saved_messages = db.query(ConversationMessage).filter(
-                ConversationMessage.conversation_id == conversation.id
-            ).order_by(
-                ConversationMessage.timestamp.asc(),
-                ConversationMessage.id.asc(),
-            ).all()
-            if saved_messages:
-                return {
-                    "messages": [
-                        {
-                            "sender": "user" if item.sender == "customer" else "bot",
-                            "text": item.content,
-                        }
-                        for item in saved_messages
-                    ]
-                }
+        messages = get_chat_session_history(
+            session_id=session_id,
+            company_id=chatbot.organization_id,
+            chatbot_id=chatbot.id,
+        )
+        if messages:
+            return {"messages": messages}
 
-        # Backward compatibility for a pending ticket created before full
-        # transcript persistence was enabled.
+        # Backward compatibility for active ticket conversations created before
+        # dedicated transcript storage was introduced.
         pending = db.query(PendingTicketConversation).filter(
             PendingTicketConversation.company_id == chatbot.organization_id,
             PendingTicketConversation.chatbot_id == chatbot.id,
@@ -2113,30 +2102,18 @@ def chat(data: dict):
     print("CHAT STATE TRACE:", state_key, "pending:", (state.get("pending_ticket") or {}).get("step"), "state_id:", id(state))
     history = state.get("history")
     if not history:
-        transcript_db = SessionLocal()
-        try:
-            saved_conversation = transcript_db.query(Conversation).filter(
-                Conversation.company_id == company_id,
-                Conversation.chatbot_id == chatbot_id,
-                Conversation.session_id == session_id,
-            ).first()
-            if saved_conversation:
-                saved_messages = transcript_db.query(ConversationMessage).filter(
-                    ConversationMessage.conversation_id == saved_conversation.id
-                ).order_by(
-                    ConversationMessage.timestamp.asc(),
-                    ConversationMessage.id.asc(),
-                ).all()
-                history = [
-                    {
-                        "role": "user" if item.sender == "customer" else "assistant",
-                        "content": item.content,
-                    }
-                    for item in saved_messages
-                    if item.sender in {"customer", "bot"}
-                ]
-        finally:
-            transcript_db.close()
+        transcript_messages = get_chat_session_history(
+            session_id=session_id,
+            company_id=company_id,
+            chatbot_id=chatbot_id,
+        )
+        history = [
+            {
+                "role": "user" if item["sender"] == "user" else "assistant",
+                "content": item["text"],
+            }
+            for item in transcript_messages
+        ]
     if history is None:
         history = []
     state["history"] = history
@@ -2187,8 +2164,7 @@ def chat(data: dict):
         history.append({
             "role": "system",
             "content": (
-                "Relevant long-term memory about this customer "
-                "from previous conversations:\n"
+                "Context retrieved for this current chat session:\n"
                 + zep_memory_context
             ),
             "zep_memory": True,
