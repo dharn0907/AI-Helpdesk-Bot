@@ -1269,7 +1269,7 @@ class TicketConversationTests(unittest.TestCase):
         )
         self.assertFalse(result["ticket_created"])
         self.assertNotIn("pending_ticket", state)
-        self.assertIn("which electronics product", result["reply"].lower())
+        self.assertIn("product or service", result["reply"].lower())
         self.assertNotIn("which exact product did you order", result["reply"].lower())
 
     @patch("services.llm_service.conversation_llm")
