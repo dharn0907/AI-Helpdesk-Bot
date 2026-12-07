@@ -4799,6 +4799,11 @@ def chat(data: dict):
         first_uncertain
         or first_intent == "CUSTOMER_SUPPORT"
         or state.get("human_escalation_count", 0) > 0
+        # An open support clarification is a stateful conversation. A reply
+        # such as "I have ordered a laptop" may look like a business enquiry
+        # to the standalone classifier, but must still be interpreted with
+        # the prior support question and conversation history.
+        or state.get("awaiting_issue_details", False)
     )
 
     if turn_result is not None:
