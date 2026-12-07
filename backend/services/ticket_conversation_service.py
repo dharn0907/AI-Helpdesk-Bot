@@ -208,6 +208,7 @@ Use booleans for the boolean fields and a number from 0 to 1 for confidence.
             "information_complete": False,
             "needs_clarification": False,
             "clarification_question": "",
+            "llm_unavailable": True,
         }
 
     action = str(result.get("action", "UNCERTAIN")).upper()
