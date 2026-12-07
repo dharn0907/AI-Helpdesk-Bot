@@ -4965,7 +4965,7 @@ def chat(data: dict):
             state["issue_messages"] = [user_message.strip()] if user_message.strip() else []
             return _save_and_return(
                 state, history, user_message,
-                "Before I can guide you, could you identify the product or service involved and explain how it relates to this company?",
+                "Before I can guide you, could you identify the product or service involved, explain what is going wrong, and how it relates to this company?",
                 ticket_created=False,
                 awaiting_issue_details=True,
                 conversation_status="domain_clarification_required",
