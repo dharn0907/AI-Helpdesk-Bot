@@ -4977,9 +4977,10 @@ def chat(data: dict):
     # complaint state from hardcoded phrase/keyword lists.
     if (
         turn_result
-        and turn_result.get("needs_clarification") is True
+        and turn_result.get("needs_clarification") is not False
         and semantic_category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE", "UNCERTAIN"}
         and not state.get("pending_ticket")
+        and not state.get("purchase_context_active")
     ):
         clarification = str(
             turn_result.get("clarification_question") or ""
