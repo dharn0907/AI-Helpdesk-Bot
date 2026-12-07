@@ -1137,7 +1137,13 @@ REQUIRED RULES:
    explicitly says it supports that third party.
 6. Use conversation history to interpret short answers and follow-ups.
    Prior assistant text is not proof of a product, seller, or company policy.
-   Prefer the customer's explicit statements and corrections.
+   Prefer the customer's explicit statements and corrections. An explicit
+   correction from the customer supersedes an earlier mistaken or exploratory
+   third-party name. For example, if the customer first mentions Amazon but
+   then clearly corrects themselves with "sorry, I mean your website" or
+   "I'm logging into your website", treat the corrected target as the active
+   company's website/account, not Amazon. Do not reject the complaint based
+   on the superseded third-party mention.
 7. A human-support request does not make an unrelated issue IN_DOMAIN.
 8. Do not infer missing facts, invent company services, or verify that an
    order/product exists. IN_DOMAIN means only that the issue is relevant to
