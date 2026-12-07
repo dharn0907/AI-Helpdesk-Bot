@@ -4859,6 +4859,41 @@ def chat(data: dict):
         print("POLICY QUESTION ROUTING OVERRIDE: Ticket KB; no ticket intake")
 
 
+    # Continue an open clarification using the semantic model's assessment.
+    # Keep the full conversation context; do not guess the product or issue type.
+    if state.get("awaiting_issue_details") and not state.get("pending_ticket"):
+        if (
+            turn_result
+            and turn_result.get("needs_clarification") is True
+            and semantic_category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE", "UNCERTAIN"}
+        ):
+            clarification = str(turn_result.get("clarification_question") or "").strip()
+            if clarification:
+                state.setdefault("issue_messages", [])
+                if user_message.strip() and (
+                    not state["issue_messages"]
+                    or state["issue_messages"][-1] != user_message.strip()
+                ):
+                    state["issue_messages"].append(user_message.strip())
+                state["issue_messages"] = state["issue_messages"][-8:]
+                return _save_and_return(
+                    state, history, user_message, clarification,
+                    ticket_created=False,
+                    awaiting_issue_details=True,
+                    conversation_status="clarifying_support_issue",
+                    response_source="semantic_issue_clarification",
+                )
+        elif semantic_category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE"}:
+            state.setdefault("issue_messages", [])
+            if user_message.strip() and (
+                not state["issue_messages"]
+                or state["issue_messages"][-1] != user_message.strip()
+            ):
+                state["issue_messages"].append(user_message.strip())
+            state["issue_messages"] = state["issue_messages"][-8:]
+            state.pop("awaiting_issue_details", None)
+            category = "CUSTOMER_ISSUE"
+
     # Let the conversation-understanding model decide whether the customer
     # has described a real issue or needs a clarifying question. Do not infer
     # complaint state from hardcoded phrase/keyword lists.
@@ -5190,6 +5225,9 @@ def chat(data: dict):
             # A complaint such as "it is broken" is incomplete on its own.
             # Validate it with the immediately preceding purchase context.
             state["issue_messages"] = purchase_context + [user_message]
+        elif state.get("issue_messages") and state.get("issue_messages")[-1] == user_message.strip():
+            # The semantic clarification flow already appended this turn.
+            pass
         elif category == "CUSTOMER_ISSUE" or not state.get("issue_messages"):
             state["issue_messages"] = [user_message]
         else:
