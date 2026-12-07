@@ -1347,10 +1347,21 @@ def _first_investigation_question(complaint):
             "or did the package contain something different?"
         )
 
+    duplicate_payment = re.search(
+        r"\b(?:debited|charged|deducted|taken)\b.{0,45}\b(?:twice|two times|again)\b"
+        r"|\b(?:twice|two times)\b.{0,45}\b(?:debited|charged|deducted|taken)\b",
+        text,
+    )
+    if duplicate_payment:
+        return (
+            "I'm sorry—that's frustrating, especially when you expected to be "
+            "charged only once. Was this payment for an order or service with us?"
+        )
+
     if re.search(r"\b(payment|paid|charge|charged|debit|debited|transaction|billing)\b", text):
         return (
-            "Thank you for explaining the payment concern. What happened when "
-            "you made the payment, and what result did you expect?"
+            "I can help look into the payment issue. What happened when you "
+            "tried to pay, and what did you expect to happen?"
         )
     if re.search(
         r"\b(?:broken\s+into\s+(?:two|2)(?:\s+pieces?)?|broken\s+in\s+half|"
@@ -2743,7 +2754,8 @@ def chat(data: dict):
         no_more_details = choice in {
             "no", "n", "nope", "nothing else", "nothing more",
             "that's all", "that is all", "no that's all", "no, that's all",
-            "nothing to add", "all good",
+            "nothing", "nothing to add", "no additional details",
+            "that's it", "that is it", "all good",
         }
         affirmative_only = choice in {"yes", "y", "yes please", "sure", "of course"}
         if affirmative_only:
