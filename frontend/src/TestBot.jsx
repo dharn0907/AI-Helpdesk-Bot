@@ -50,7 +50,7 @@ export default function TestBot({ chatbot }) {
 
     try {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 45000);
+      const timeout = setTimeout(() => controller.abort(), 120000);
       let response;
       try {
         response = await fetch(`${API}/chat`, {
