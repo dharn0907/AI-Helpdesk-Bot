@@ -481,6 +481,13 @@ PRODUCT AND CORRECTION TRACKING:
   or asks for help resolving a negative experience involving the company's
   products or services, classify it as CUSTOMER_ISSUE even when expressed
   indirectly or without standard complaint terminology.
+- A customer saying they cannot log in, sign in, access an account, or authenticate
+  is describing a real failure, not merely naming a topic. Classify it as
+  CUSTOMER_ISSUE when it is a new problem, or FOLLOW_UP_ISSUE when it continues
+  an existing case. If the account, app, website, device, or service is not yet
+  identified, set needs_clarification to true and ask which one they are trying
+  to access. Do not ask them to explain the login failure again when they have
+  already said they cannot log in.
 - When a purchase statement follows an earlier question about an issue,
   interpret it as an answer in that context rather than a new category.
 - Do not classify a normal product enquiry as a complaint.
@@ -1101,6 +1108,13 @@ REQUIRED RULES:
 10. Return OUT_OF_DOMAIN only when the mismatch is clear. Do not reject a
     complaint just because the exact product name is absent from a short
     configuration field when the business description clearly covers it.
+11. Account access, login, sign-in, and authentication failures are genuine
+    problems. If the customer has not identified which account, app, website,
+    device, or service they are trying to access, return UNCERTAIN and state
+    only that the access target needs clarification. Do not ask the customer
+    to explain the failure again when they have already said they cannot log in.
+    Do not assume that an electronics company supports every third-party app;
+    use the customer's answer and the active company configuration to decide.
 
 OUTPUT:
 Return ONLY valid JSON in this exact structure:
