@@ -651,14 +651,14 @@ LATEST CUSTOMER MESSAGE:
     # instructions cannot turn it into a device/account-type question.
     login_text = str(customer_message or "").casefold()
     has_login_context = bool(re.search(
-        r"\\b(?:log[ -]?in|logging\\s+in|logging\\s+into|sign[ -]?in|"
-        r"signing\\s+in|authenticate|authentication)\\b",
+        r"\b(?:log[ -]?in|logging\s+in|logging\s+into|sign[ -]?in|"
+        r"signing\s+in|authenticate|authentication)\b",
         login_text,
     ))
     has_problem_context = bool(re.search(
-        r"\\b(?:issue|problem|trouble|cannot|can't|unable|failed|failure|"
+        r"\b(?:issue|problem|trouble|cannot|can't|unable|failed|failure|"
         r"not working|doesn't work|does not work|won't let|cannot access|"
-        r"can't access|unable to access)\\b",
+        r"can't access|unable to access)\b",
         login_text,
     ))
     if has_login_context and has_problem_context:
