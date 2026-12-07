@@ -1809,5 +1809,57 @@ class TicketConversationTests(unittest.TestCase):
         self.assertFalse(result["needs_clarification"])
 
 
+    def test_duplicate_payment_followup_acknowledges_customer_naturally(self):
+        question = main._first_investigation_question(
+            "The payment was debited twice."
+        )
+        self.assertIn("frustrating", question.lower())
+        self.assertIn("charged only once", question.lower())
+        self.assertEqual(question.count("?"), 1)
+
+    def test_nothing_is_not_added_to_the_ticket_summary(self):
+        pending = main.conversation_states[self.session_id]["pending_ticket"]
+        pending.update({
+            "original_complaint": "My payment was debited twice for a laptop order.",
+            "issue_summary": "My payment was debited twice for a laptop order.",
+            "additional_details": "",
+            "detail_messages": [],
+            "step": "awaiting_anything_else",
+        })
+
+        result = self.send_message("nothing")
+
+        self.assertTrue(result["awaiting_summary_confirmation"])
+        self.assertNotIn("Additional information: nothing", result["reply"])
+        self.assertNotIn("nothing", pending["issue_summary"].lower())
+
+    def test_ticket_interpreter_prompt_uses_contextual_human_tone(self):
+        from services import ticket_conversation_service as service
+
+        response = SimpleNamespace(content='{"action":"ADD_DETAIL","confidence":0.9,"relevant_details":"The payment was debited twice.","issue_summary":"The payment was debited twice.","missing_information":["the related order"],"next_question":"Was this payment for an order with us?","information_complete":false}')
+        mock_llm = MagicMock()
+        mock_llm.invoke.return_value = response
+
+        with patch.object(service, "conversation_llm", mock_llm):
+            service.interpret_ticket_message(
+                customer_message="The payment was debited twice.",
+                pending_ticket={
+                    "original_complaint": "I have a payment issue.",
+                    "additional_details": "",
+                    "issue_summary": "I have a payment issue.",
+                    "asked_questions": [],
+                },
+                conversation_history=[
+                    {"role": "assistant", "content": "What happened with your payment?"}
+                ],
+            )
+
+        prompt = mock_llm.invoke.call_args.args[0].lower()
+        self.assertIn("customer-facing conversational reply", prompt)
+        self.assertIn("briefly acknowledge the impact", prompt)
+        self.assertIn("do not bundle unrelated requests", prompt)
+
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
