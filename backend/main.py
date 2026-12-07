@@ -4859,261 +4859,52 @@ def chat(data: dict):
         print("POLICY QUESTION ROUTING OVERRIDE: Ticket KB; no ticket intake")
 
 
-    # A vague request for help starts a clarification flow regardless of
-    # which broad intent label the classifiers assign (including PRODUCT_ENQUIRY).
-    normalized_issue_message = re.sub(
-        r"[^\w\s'-]", " ", user_message.lower()
-    )
-    normalized_issue_message = re.sub(
-        r"\s+", " ", normalized_issue_message
-    ).strip(" -_'")
-    generic_issue_statements = {
-        "i need help", "i need some help", "need help", "need some help",
-        "i want help", "i want some help", "help me", "please help me",
-        "can you help me", "could you help me", "i have an issue",
-        "i have some issue", "i have some issues", "i have a problem",
-        "i have some problem", "i have some problems", "i have problems",
-        "i am having problems", "i am having some problems",
-        "i have trouble", "some issue", "some issues", "some problem",
-        "some problems", "an issue", "a problem",
-    }
+    # Let the conversation-understanding model decide whether the customer
+    # has described a real issue or needs a clarifying question. Do not infer
+    # complaint state from hardcoded phrase/keyword lists.
     if (
-        normalized_issue_message in generic_issue_statements
-        and not state.get("awaiting_issue_details")
+        turn_result
+        and turn_result.get("needs_clarification") is True
+        and semantic_category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE", "UNCERTAIN"}
+        and not state.get("pending_ticket")
     ):
-        state["awaiting_issue_details"] = True
-        state.setdefault("issue_messages", [])
-        if user_message.strip():
-            state["issue_messages"].append(user_message.strip())
-        state["issue_messages"] = state["issue_messages"][-8:]
-        return _save_and_return(
-            state, history, user_message,
-            "Of course. What happened? Please tell me which product or service "
-            "you need help with and what went wrong.",
-            ticket_created=False,
-            awaiting_issue_details=True,
-            conversation_status="clarifying_support_issue",
-            response_source="vague_issue_clarification",
-        )
-
-
-    # Continue the same clarification instead of restarting domain validation
-    # or losing earlier customer messages on each turn.
-    if state.get("awaiting_issue_details"):
-        normalized_turn = re.sub(
-            r"\s+", " ",
-            re.sub(r"[^\w\s'-]", " ", user_message.lower()),
-        ).strip(" -_'")
-
-        # A side question during issue clarification is not complaint evidence.
-        # Answer it without adding it to the complaint or restarting validation.
-        is_clarification_side_question = (
-            semantic_category in {"GENERAL_QUESTION", "SMALL_TALK"}
-            or normalized_turn.startswith((
-                "what do you think", "what do u think", "can you explain",
-                "why is", "how does", "what is",
-            ))
-        )
-        if is_clarification_side_question:
+        clarification = str(
+            turn_result.get("clarification_question") or ""
+        ).strip()
+        if not clarification:
             try:
-                side_reply = generate_llm_response(
+                clarification = generate_llm_response(
                     customer_message=user_message,
                     intent="general_enquiry",
                     context=(
-                        "Answer the customer's latest side question naturally "
-                        "and briefly. They are also in the process of explaining "
-                        "a possible support issue, but do not force the conversation "
-                        "back to it or repeat the previous clarification question. "
-                        "Do not treat this message as complaint information."
+                        "The customer has not yet provided enough information "
+                        "to establish a support complaint. Ask one concise, "
+                        "natural follow-up that directly clarifies the subject "
+                        "they mentioned. Do not assume an industry, product "
+                        "category, or failure type. Do not ask for contact details "
+                        "or imply that a ticket has been opened."
                     ),
                     conversation_history=history,
                     company_id=state.get("company_id"),
                     knowledge_type="general",
                 )
-                side_reply = (side_reply or "").strip()
-                if not side_reply:
-                    raise ValueError("Empty side-question response")
+                clarification = (clarification or "").strip()
             except Exception as exc:
-                print(f"Side question during issue clarification failed: {exc}")
-                side_reply = (
-                    "I can help assess that. I just need to know which product "
-                    "you're referring to."
-                )
-            return _save_and_return(
-                state, history, user_message, side_reply,
-                ticket_created=False,
-                awaiting_issue_details=True,
-                conversation_status="clarifying_support_issue",
-                response_source="side_question_during_issue_clarification",
-            )
-
-        # Do not repeatedly ask the same opening question when the customer
-        # restates only that they have a problem.
-        vague_turns = {
-            "i have a problem", "i have some problem", "i have some problems",
-            "i have an issue", "i have some issue", "i need help",
-            "i need some help", "some problem", "some issue",
-        }
-        if normalized_turn in vague_turns:
-            # Keep every customer clarification turn, including vague restatements,
-            # so a later domain check sees the complete conversation.
+                print(f"Semantic clarification generation failed: {exc}")
+                clarification = ""
+        if clarification:
+            state["awaiting_issue_details"] = True
             state.setdefault("issue_messages", [])
             if user_message.strip():
                 state["issue_messages"].append(user_message.strip())
             state["issue_messages"] = state["issue_messages"][-8:]
             return _save_and_return(
-                state, history, user_message,
-                "I understand. Which product is this about—a laptop, smartphone, "
-                "or another accessory? What is happening with it?",
+                state, history, user_message, clarification,
                 ticket_created=False,
                 awaiting_issue_details=True,
                 conversation_status="clarifying_support_issue",
-                response_source="specific_product_clarification",
+                response_source="semantic_issue_clarification",
             )
-
-        # A bare model identifier does not establish which product category
-        # it belongs to. Ask for the product type instead of repeating an
-        # order-mismatch question.
-        if re.fullmatch(r"model\s+[a-z0-9][a-z0-9-]*", normalized_turn):
-            return _save_and_return(
-                state, history, user_message,
-                f"Thanks. Is {user_message.strip()} a laptop, smartphone, or another product?",
-                ticket_created=False,
-                awaiting_issue_details=True,
-                conversation_status="clarifying_support_issue",
-                response_source="model_identifier_needs_product_type",
-            )
-
-        state.setdefault("issue_messages", [])
-        if user_message.strip():
-            state["issue_messages"].append(user_message.strip())
-        state["issue_messages"] = state["issue_messages"][-8:]
-        clarified_complaint = " ".join(state["issue_messages"]).strip()
-        domain_result = _check_company_domain(
-            clarified_complaint, history, state.get("company_id")
-        )
-        domain_decision = str(
-            domain_result.get("decision", "UNCERTAIN")
-        ).upper()
-        print(
-            "CLARIFICATION DOMAIN DECISION:",
-            domain_decision,
-            domain_result.get("reason", ""),
-        )
-
-        if domain_decision == "OUT_OF_DOMAIN":
-            state.pop("awaiting_issue_details", None)
-            state["issue_messages"] = []
-            state.pop("domain_validated_complaint", None)
-            return _save_and_return(
-                state, history, user_message, _domain_rejection_message(state.get("company_id")),
-                ticket_created=False,
-                conversation_status="out_of_domain",
-                response_source="company_domain_validation",
-            )
-
-        if domain_decision != "IN_DOMAIN":
-            # Purchase statements alone do not imply a wrong-item complaint.
-            # Ask for the product category and actual problem without assuming
-            # that the order contents differed.
-            purchase_only = bool(re.search(
-                r"\b(?:i\s+)?(?:have\s+)?(?:ordered|order|bought|purchased)\b",
-                normalized_turn,
-            )) and not bool(re.search(
-                r"\b(?:wrong|different|missing|damaged|broken|defective|"
-                r"not working|does not work|doesn't work|error|fault)\b",
-                normalized_turn,
-            ))
-            if purchase_only:
-                # Preserve a product type already supplied by the customer.
-                # Ask for the issue, not for the product name a second time.
-                product_match = re.search(
-                    r"\b(laptops?|smartphones?|phones?|headphones?|earbuds?|"
-                    r"tablets?|televisions?|tvs?|accessories?)\b",
-                    normalized_turn,
-                )
-                if product_match:
-                    identified_product = product_match.group(1)
-                    clarification_reply = (
-                        f"Thanks, I understand you're referring to your "
-                        f"{identified_product}. What is wrong with it? "
-                        "Please describe what happens when you try to use it."
-                    )
-                else:
-                    company_config = _get_active_company_config(
-                        state.get("company_id")
-                    ) or {}
-                    configured_scope = str(
-                        company_config.get("what_this_bot_helps_with") or ""
-                    )
-                    scope_product_match = re.search(
-                        r"\b([A-Za-z][A-Za-z -]{1,35}?)\s+products?\b",
-                        configured_scope,
-                        re.IGNORECASE,
-                    )
-                    scope_product = (
-                        f"{scope_product_match.group(1).strip().lower()} product"
-                        if scope_product_match
-                        else "product or service"
-                    )
-                    clarification_reply = (
-                        "Thanks for letting me know you placed an order. "
-                        f"Which {scope_product} is it, and what issue are you experiencing?"
-                    )
-            else:
-                clarification_reply = (
-                    "I want to make sure I understand which product this concerns. "
-                    "Is it a laptop, smartphone, or another accessory, and what "
-                    "exactly is going wrong?"
-                )
-            return _save_and_return(
-                state, history, user_message, clarification_reply,
-                ticket_created=False,
-                awaiting_issue_details=True,
-                conversation_status="domain_clarification_required",
-                response_source="company_domain_validation",
-            )
-
-        # A product/order identification alone is not a complaint. Do not
-        # start ticket intake or request contact details until the customer
-        # has described what actually went wrong.
-        latest_clarification = re.sub(
-            r"[^a-z0-9\s'-]", " ", user_message.lower()
-        )
-        latest_clarification = re.sub(
-            r"\s+", " ", latest_clarification
-        ).strip()
-        purchase_or_identification_only = bool(re.search(
-            r"\b(?:i\s+)?(?:have\s+)?(?:ordered|order|bought|purchased|"
-            r"received|got)\b|\bmodel\s+[a-z0-9-]+\b",
-            latest_clarification,
-        )) and not bool(re.search(
-            r"\b(?:problem|problems|issue|issues|fault|faulty|broken|"
-            r"damaged|defective|not working|doesn't work|does not work|"
-            r"won't work|will not work|failed|missing|wrong|different|"
-            r"overheating|crashing|freezing|stuck|error|unable to|"
-            r"can't|cannot|doesn't turn|won't turn)\b|"
-            r"\b(?:ordered|bought|purchased)\b.{0,100}\bbut\b.{0,60}"
-            r"\b(?:received|got)\b",
-            latest_clarification,
-        ))
-        if purchase_or_identification_only:
-            state["awaiting_issue_details"] = True
-            return _save_and_return(
-                state, history, user_message,
-                "Thanks for identifying the product. What is going wrong "
-                "with it? Please describe what you notice when you try to "
-                "use it.",
-                ticket_created=False,
-                awaiting_issue_details=True,
-                conversation_status="clarifying_support_issue",
-                response_source="product_identified_issue_not_yet_described",
-            )
-
-        state.pop("awaiting_issue_details", None)
-        state["domain_validated_complaint"] = clarified_complaint
-        category = "CUSTOMER_ISSUE"
-
 
     # The universal classifier decides the conversation route. This optional
     # domain-neutral subtype model only enriches genuine business enquiries.
