@@ -1113,7 +1113,7 @@ REQUIRED RULES:
     device, or service they are trying to access, return UNCERTAIN and state
     only that the access target needs clarification. Do not ask the customer
     to explain the failure again when they have already said they cannot log in.
-    Do not assume that an electronics company supports every third-party app;
+    Do not assume that any company supports every third-party app or service;
     use the customer's answer and the active company configuration to decide.
 
 OUTPUT:
