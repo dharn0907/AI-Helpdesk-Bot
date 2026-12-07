@@ -1067,6 +1067,7 @@ def _save_and_return(state, history, user_message, reply, **payload):
             customer_email=state.get("customer_email"),
             user_message="" if is_timeout_submission else user_message,
             bot_reply=reply,
+            session_factory=SessionLocal,
         )
     except Exception as exc:
         print(f"CHAT TRANSCRIPT SAVE ERROR: {exc}")
@@ -2150,6 +2151,7 @@ def chat(data: dict):
         session_id=session_id,
         company_id=company_id,
         chatbot_id=chatbot_id,
+        session_factory=SessionLocal,
     )
     if transcript_messages:
         history = [
