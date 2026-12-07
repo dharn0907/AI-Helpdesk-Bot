@@ -1372,22 +1372,22 @@ def _first_investigation_question(
             login_text = str(complaint or "").casefold()
             login_problem = bool(
                 re.search(
-                    r"\\b(?:log[ -]?in|logging\\s+in|logging\\s+into|"
-                    r"sign[ -]?in|signing\\s+in|authenticate|authentication)\\b",
+                    r"\b(?:log[ -]?in|logging\s+in|logging\s+into|"
+                    r"sign[ -]?in|signing\s+in|authenticate|authentication)\b",
                     login_text,
                 )
                 and re.search(
-                    r"\\b(?:issue|problem|trouble|cannot|can't|unable|failed|"
-                    r"failure|not working|doesn't work|does not work|won't let)\\b",
+                    r"\b(?:issue|problem|trouble|cannot|can't|unable|failed|"
+                    r"failure|not working|doesn't work|does not work|won't let)\b",
                     login_text,
                 )
             )
             asks_for_known_context = bool(re.search(
-                r"\\b(?:what|which|kind|type)\\b.{0,55}\\b"
-                r"(?:account|device|service|app|website|platform)\\b|"
-                r"\\b(?:account|device|service|app|website|platform)\\b"
-                r".{0,45}\\b(?:trying to access|trying to log|trying to sign|"
-                r"are you using|do you mean)\\b",
+                r"\b(?:what|which|kind|type)\b.{0,55}\b"
+                r"(?:account|device|service|app|website|platform)\b|"
+                r"\b(?:account|device|service|app|website|platform)\b"
+                r".{0,45}\b(?:trying to access|trying to log|trying to sign|"
+                r"are you using|do you mean)\b",
                 question,
                 re.IGNORECASE,
             ))
