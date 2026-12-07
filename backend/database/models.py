@@ -366,6 +366,64 @@ class ConversationMessage(Base):
         server_default=func.now(),
         index=True,
     )
+class ChatSessionTranscript(Base):
+    """Complete customer-visible transcript for one browser chat session."""
+
+    __tablename__ = "chat_session_transcripts"
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id",
+            "chatbot_id",
+            "session_id",
+            name="uq_chat_session_transcript_scope",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(
+        Integer,
+        ForeignKey("companies.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    chatbot_id = Column(
+        BigInteger,
+        ForeignKey("chatbots.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    session_id = Column(String(100), nullable=False, index=True)
+    customer_id = Column(String(255), nullable=True)
+    customer_email = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    last_activity = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+
+class ChatSessionMessage(Base):
+    """One ordered message in a customer-visible chat session transcript."""
+
+    __tablename__ = "chat_session_messages"
+
+    id = Column(Integer, primary_key=True, index=True)
+    transcript_id = Column(
+        Integer,
+        ForeignKey("chat_session_transcripts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    sender = Column(String(20), nullable=False)
+    content = Column(Text, nullable=False)
+    timestamp = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        index=True,
+    )
+
+
 class HistoricalSolutionFeedback(Base):
 
     __tablename__ = "historical_solution_feedback"
