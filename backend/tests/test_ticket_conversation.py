@@ -839,10 +839,11 @@ class TicketConversationTests(unittest.TestCase):
         mock_interpret.assert_called_once()
         mock_domain.assert_called_once()
 
+    @patch("main.generate_llm_response", return_value="Which product did you receive?")
     @patch("main._check_company_domain")
     @patch("main.interpret_ticket_message")
     def test_active_ticket_pauses_for_domain_clarification(
-        self, mock_interpret, mock_domain
+        self, mock_interpret, mock_domain, mock_generate
     ):
         mock_domain.return_value = {
             "decision": "UNCERTAIN",
@@ -866,7 +867,7 @@ class TicketConversationTests(unittest.TestCase):
             "domain_clarification_required",
         )
         self.assertFalse(result["ticket_created"])
-        self.assertIn("identify the exact product", result["reply"].lower())
+        self.assertIn("which product did you receive", result["reply"].lower())
         self.assertNotIn("email address", result["reply"].lower())
         mock_interpret.assert_called_once()
         mock_domain.assert_called_once()
@@ -978,9 +979,10 @@ class TicketConversationTests(unittest.TestCase):
         self.assertNotIn("laptop", result["reply"].lower())
         self.assertNotIn("smartphone", result["reply"].lower())
 
+    @patch("main.generate_llm_response", return_value="Which product did you order?")
     @patch("main._check_company_domain")
     def test_uncertain_domain_clarification_preserves_all_customer_turns(
-        self, mock_domain
+        self, mock_domain, mock_generate
     ):
         state = main.conversation_states[self.session_id]
         state.pop("pending_ticket", None)
@@ -1042,7 +1044,7 @@ class TicketConversationTests(unittest.TestCase):
                 "I ordered a product but received another",
             ],
         )
-        self.assertIn("exact product or service", third["reply"].lower())
+        self.assertIn("which product did you order", third["reply"].lower())
         self.assertFalse(third["ticket_created"])
         self.assertNotIn("pending_ticket", state)
         self.assertEqual(mock_domain.call_count, 1)
@@ -1051,9 +1053,10 @@ class TicketConversationTests(unittest.TestCase):
             mock_domain.call_args.args[0],
         )
 
+    @patch("main.generate_llm_response", return_value="Which product did you order?")
     @patch("main._check_company_domain")
     def test_out_of_domain_clarification_clears_pending_intake_without_contact(
-        self, mock_domain
+        self, mock_domain, mock_generate
     ):
         state = main.conversation_states[self.session_id]
         state.pop("pending_ticket", None)
@@ -1194,9 +1197,10 @@ class TicketConversationTests(unittest.TestCase):
         self.assertEqual(mock_start_collection.call_args.args[3], complaint)
         self.assertNotIn("domain_validated_complaint", state)
 
+    @patch("main.generate_llm_response", return_value="Which product did you receive?")
     @patch("main._check_company_domain")
     def test_new_vague_wrong_item_complaint_does_not_collect_contact_details(
-        self, mock_domain
+        self, mock_domain, mock_generate
     ):
         mock_domain.return_value = {
             "decision": "UNCERTAIN",
@@ -1218,7 +1222,7 @@ class TicketConversationTests(unittest.TestCase):
         self.assertFalse(result.get("awaiting_email", False))
         self.assertFalse(result.get("awaiting_custom_field", False))
         self.assertNotIn("pending_ticket", state)
-        self.assertIn("what is going wrong", result["reply"].lower())
+        self.assertIn("which product did you receive", result["reply"].lower())
 
     @patch("main._check_company_domain")
     def test_product_purchase_statement_does_not_start_ticket_intake(
@@ -1248,9 +1252,10 @@ class TicketConversationTests(unittest.TestCase):
         self.assertNotIn("pending_ticket", state)
         self.assertIn("what is going wrong", result["reply"].lower())
 
+    @patch("main.generate_llm_response", return_value="Which product or service are you trying to use?")
     @patch("main._check_company_domain")
     def test_new_unrelated_problem_does_not_get_wrong_order_followup(
-        self, mock_domain
+        self, mock_domain, mock_generate
     ):
         mock_domain.return_value = {
             "decision": "UNCERTAIN",
