@@ -1782,5 +1782,32 @@ class TicketConversationTests(unittest.TestCase):
         self.assertFalse(result["needs_clarification"])
         self.assertFalse(result["information_complete"])
 
+    @patch("services.llm_service.conversation_llm")
+    def test_missing_semantic_sufficiency_defaults_to_safe_clarification(self, mock_llm):
+        from services import llm_service
+
+        mock_llm.invoke.return_value = SimpleNamespace(
+            content='{"category":"CUSTOMER_ISSUE","confidence":0.94}'
+        )
+        result = llm_service.classify_conversation_turn(
+            customer_message="I have some issue",
+            conversation_history=[],
+            conversation_state={},
+        )
+        self.assertEqual(result["category"], "CUSTOMER_ISSUE")
+        self.assertTrue(result["needs_clarification"])
+
+        mock_llm.invoke.return_value = SimpleNamespace(
+            content='{"category":"PRODUCT_ENQUIRY","confidence":0.94}'
+        )
+        result = llm_service.classify_conversation_turn(
+            customer_message="Tell me about your products",
+            conversation_history=[],
+            conversation_state={},
+        )
+        self.assertEqual(result["category"], "PRODUCT_ENQUIRY")
+        self.assertFalse(result["needs_clarification"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
