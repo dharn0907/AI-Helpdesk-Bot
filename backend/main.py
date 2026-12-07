@@ -1405,7 +1405,7 @@ def _company_scope_clarification_question(
         raise ValueError("The conversation model did not return an issue-specific diagnostic question.")
     except Exception as exc:
         print(f"LLM company-scope clarification failed: {exc}")
-        return "Which account, product, app, website, or service are you trying to use?"
+        return "I’m having trouble working out the next step right now. Please try again in a moment."
 
 def _start_ticket_collection(
     state,
