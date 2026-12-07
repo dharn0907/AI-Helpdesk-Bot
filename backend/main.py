@@ -2022,6 +2022,7 @@ def resume_ticket_conversation(session_id: str, bot_public_id: str):
             session_id=session_id,
             company_id=chatbot.organization_id,
             chatbot_id=chatbot.id,
+            session_factory=SessionLocal,
         )
         if messages:
             return {"messages": messages}
