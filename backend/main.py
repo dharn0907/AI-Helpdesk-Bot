@@ -4884,8 +4884,8 @@ def chat(data: dict):
                 ).strip()
                 if not clarification:
                     clarification = (
-                        "Could you explain what happened and what you need "
-                        "help resolving?"
+                        "Thanks for explaining. What is going wrong, or what "
+                        "would you like help with?"
                     )
                 return _save_and_return(
                     state, history, user_message, clarification,
