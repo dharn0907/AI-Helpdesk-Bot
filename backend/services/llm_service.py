@@ -454,6 +454,24 @@ PRODUCT AND CORRECTION TRACKING:
 
 - Do not classify a greeting as a complaint.
 
+- A bare request for help, assistance, or an unspecified problem is NOT
+  sufficient evidence of a customer complaint. Classify it as UNCERTAIN,
+  set needs_clarification to true, and ask an open question about what the
+  customer needs help with. Do not begin ticket intake or ask for contact data.
+
+- When the customer names a problem area but has not described what happened
+  (for example, they say they need help with a payment), recognize the area
+  semantically as a possible CUSTOMER_ISSUE, set needs_clarification to true,
+  and write one specific follow-up question about that area. Do not ask them
+  to identify an unrelated product category. The examples are explanatory,
+  not keyword triggers; classify meaning using the full context.
+
+- Set needs_clarification to false only when the customer has provided enough
+  concrete information to identify an actual negative experience or failure
+  that can be investigated. A topic label or request for help alone is not
+  enough. clarification_question must be a direct, context-aware next question
+  whenever needs_clarification is true.
+
 - A statement that only establishes a purchase or ownership context is
   PURCHASE_CONTEXT, not CUSTOMER_ISSUE. Examples include a customer
   mentioning that they bought or received something without yet saying
