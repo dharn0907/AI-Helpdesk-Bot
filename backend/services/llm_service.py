@@ -646,6 +646,27 @@ LATEST CUSTOMER MESSAGE:
             "CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE", "UNCERTAIN"
         }
 
+    # A stated login failure is already a concrete problem. Enforce this
+    # semantic invariant after the model response so generic clarification
+    # instructions cannot turn it into a device/account-type question.
+    login_text = str(customer_message or "").casefold()
+    has_login_context = bool(re.search(
+        r"\\b(?:log[ -]?in|logging\\s+in|logging\\s+into|sign[ -]?in|"
+        r"signing\\s+in|authenticate|authentication)\\b",
+        login_text,
+    ))
+    has_problem_context = bool(re.search(
+        r"\\b(?:issue|problem|trouble|cannot|can't|unable|failed|failure|"
+        r"not working|doesn't work|does not work|won't let|cannot access|"
+        r"can't access|unable to access)\\b",
+        login_text,
+    ))
+    if has_login_context and has_problem_context:
+        if category not in {"FOLLOW_UP_ISSUE"}:
+            category = "CUSTOMER_ISSUE"
+        needs_clarification = False
+        result["clarification_question"] = ""
+
     return {
 
         "category": category,
