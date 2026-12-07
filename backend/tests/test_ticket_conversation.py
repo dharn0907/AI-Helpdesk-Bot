@@ -1058,11 +1058,29 @@ class TicketConversationTests(unittest.TestCase):
         state = main.conversation_states[self.session_id]
         state.pop("pending_ticket", None)
         state["issue_messages"] = []
-        main.classify_conversation_turn.return_value = {
-            "category": "PRODUCT_ENQUIRY",
-            "safety_concern": False,
-            "safety_type": "",
-        }
+        main.classify_conversation_turn.side_effect = [
+            {
+                "category": "UNCERTAIN",
+                "needs_clarification": True,
+                "clarification_question": "What would you like help with?",
+                "safety_concern": False,
+                "safety_type": "",
+            },
+            {
+                "category": "CUSTOMER_ISSUE",
+                "needs_clarification": False,
+                "clarification_question": "",
+                "safety_concern": False,
+                "safety_type": "",
+            },
+            {
+                "category": "CUSTOMER_ISSUE",
+                "needs_clarification": False,
+                "clarification_question": "",
+                "safety_concern": False,
+                "safety_type": "",
+            },
+        ]
         mock_domain.side_effect = [
             {
                 "decision": "UNCERTAIN",
@@ -1106,11 +1124,29 @@ class TicketConversationTests(unittest.TestCase):
         state = main.conversation_states[self.session_id]
         state.pop("pending_ticket", None)
         state["issue_messages"] = []
-        main.classify_conversation_turn.return_value = {
-            "category": "PRODUCT_ENQUIRY",
-            "safety_concern": False,
-            "safety_type": "",
-        }
+        main.classify_conversation_turn.side_effect = [
+            {
+                "category": "UNCERTAIN",
+                "needs_clarification": True,
+                "clarification_question": "What would you like help with?",
+                "safety_concern": False,
+                "safety_type": "",
+            },
+            {
+                "category": "CUSTOMER_ISSUE",
+                "needs_clarification": False,
+                "clarification_question": "",
+                "safety_concern": False,
+                "safety_type": "",
+            },
+            {
+                "category": "CUSTOMER_ISSUE",
+                "needs_clarification": False,
+                "clarification_question": "",
+                "safety_concern": False,
+                "safety_type": "",
+            },
+        ]
         mock_domain.side_effect = [
             {
                 "decision": "UNCERTAIN",
