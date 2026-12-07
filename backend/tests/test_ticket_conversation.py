@@ -910,7 +910,7 @@ class TicketConversationTests(unittest.TestCase):
         mock_domain.assert_called_once()
         mock_interpret.assert_called_once()
 
-    def test_vague_help_is_clarified_even_when_classifier_says_product_enquiry(self):
+    def test_vague_help_uses_semantic_clarification_without_ticket_intake(self):
         state = main.conversation_states[self.session_id]
         state.pop("pending_ticket", None)
         state["issue_messages"] = []
@@ -985,11 +985,29 @@ class TicketConversationTests(unittest.TestCase):
         state = main.conversation_states[self.session_id]
         state.pop("pending_ticket", None)
         state["issue_messages"] = []
-        main.classify_conversation_turn.return_value = {
-            "category": "PRODUCT_ENQUIRY",
-            "safety_concern": False,
-            "safety_type": "",
-        }
+        main.classify_conversation_turn.side_effect = [
+            {
+                "category": "UNCERTAIN",
+                "needs_clarification": True,
+                "clarification_question": "What would you like help with?",
+                "safety_concern": False,
+                "safety_type": "",
+            },
+            {
+                "category": "UNCERTAIN",
+                "needs_clarification": True,
+                "clarification_question": "Could you explain what kind of problem you are facing?",
+                "safety_concern": False,
+                "safety_type": "",
+            },
+            {
+                "category": "CUSTOMER_ISSUE",
+                "needs_clarification": False,
+                "clarification_question": "",
+                "safety_concern": False,
+                "safety_type": "",
+            },
+        ]
         mock_domain.return_value = {
             "decision": "UNCERTAIN",
             "reason": "The exact ordered and received products are unknown.",
@@ -1027,6 +1045,7 @@ class TicketConversationTests(unittest.TestCase):
         self.assertIn("which electronics product", third["reply"].lower())
         self.assertFalse(third["ticket_created"])
         self.assertNotIn("pending_ticket", state)
+        self.assertEqual(mock_domain.call_count, 1)
         self.assertIn(
             "I need help I have some problems \\ I ordered a product but received another",
             mock_domain.call_args.args[0],
