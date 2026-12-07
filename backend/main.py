@@ -5312,8 +5312,8 @@ def chat(data: dict):
                 # receiving a different item.
                 state["awaiting_issue_details"] = True
                 reply = (
-                    "I can help check that. Which electronics product are you "
-                    "having trouble with, and what is going wrong?"
+                    "I can help check that. Could you identify the exact "
+                    "product or service involved and explain what went wrong?"
                 )
                 status = "domain_clarification_required"
             return _save_and_return(
