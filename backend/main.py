@@ -4920,8 +4920,8 @@ def chat(data: dict):
                     clarification = ""
             if not clarification:
                 clarification = (
-                    "Thanks for explaining. What specifically would you "
-                    "like help with?"
+                    "Thanks for explaining. What is going wrong with the "
+                    "product or service you mentioned?"
                 )
             return _save_and_return(
                 state, history, user_message, clarification,
@@ -4931,12 +4931,53 @@ def chat(data: dict):
                 response_source="semantic_issue_clarification",
             )
 
+    # Validate company scope before asking for more complaint details.
+    # A genuine but incomplete issue can still be outside this company's
+    # configured domain; do not let semantic clarification bypass that gate.
+    if (
+        turn_result
+        and turn_result.get("needs_clarification") is not False
+        and semantic_category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE"}
+        and not state.get("pending_ticket")
+        and not state.get("awaiting_issue_details")
+    ):
+        domain_result = _check_company_domain(
+            user_message, history, state.get("company_id")
+        )
+        domain_decision = domain_result.get("decision", "UNCERTAIN")
+        print(
+            "PRE-CLARIFICATION COMPANY DOMAIN DECISION:",
+            domain_decision,
+            domain_result.get("reason", ""),
+        )
+        if domain_decision == "OUT_OF_DOMAIN":
+            state["issue_messages"] = []
+            state.pop("awaiting_issue_details", None)
+            return _save_and_return(
+                state, history, user_message,
+                _domain_rejection_message(state.get("company_id")),
+                ticket_created=False,
+                conversation_status="out_of_domain",
+                response_source="company_domain_validation",
+            )
+        if domain_decision == "UNCERTAIN":
+            state["awaiting_issue_details"] = True
+            state["issue_messages"] = [user_message.strip()] if user_message.strip() else []
+            return _save_and_return(
+                state, history, user_message,
+                "Before I can guide you, could you identify the product or service involved and explain how it relates to this company?",
+                ticket_created=False,
+                awaiting_issue_details=True,
+                conversation_status="domain_clarification_required",
+                response_source="company_domain_validation",
+            )
+
     # Let the conversation-understanding model decide whether the customer
     # has described a real issue or needs a clarifying question. Do not infer
     # complaint state from hardcoded phrase/keyword lists.
     if (
         turn_result
-        and turn_result.get("needs_clarification") is not False
+        and turn_result.get("needs_clarification") is True
         and semantic_category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE", "UNCERTAIN"}
         and not state.get("pending_ticket")
     ):
