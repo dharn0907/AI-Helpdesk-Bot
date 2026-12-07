@@ -3216,22 +3216,11 @@ def chat(data: dict):
                 pending_ticket["detail_messages"]
             )
             pending_ticket["last_collected_field"] = "order_number"
-            original = (
-                pending_ticket.get("original_complaint") or ""
-            ).lower()
-            if re.search(r"\b(damaged|broken|cracked|shattered)\b", original):
-                next_prompt = (
-                    "Thank you. I've noted the order number. Was the laptop "
-                    "already damaged when the package arrived, and was the "
-                    "outer packaging damaged as well?"
-                )
-            else:
-                next_prompt = (
-                    "Thank you. I've noted the order number. Could you tell "
-                    "me what has happened with the delivery—for example, "
-                    "whether it is delayed, marked delivered but missing, "
-                    "or has not been dispatched?"
-                )
+            next_prompt = _first_investigation_question(
+                _ticket_intake_context(pending_ticket),
+                conversation_history=history,
+                company_id=state.get("company_id"),
+            )
             return _save_and_return(
                 state, history, user_message, next_prompt,
                 ticket_created=False,
@@ -3836,119 +3825,10 @@ def chat(data: dict):
                     interpretation.get("information_complete") is True
                 )
 
-                # Do not let a broad symptom such as "the laptop is not
-                # working" count as a complete investigation. Require one
-                # observable behaviour before summary review.
-                generic_symptom_only = bool(re.search(
-                    r"\b(?:not working|doesn't work|does not work|"
-                    r"isn't working|is not functioning|not functioning|"
-                    r"is broken|has a problem|has an issue)\b",
-                    relevant_detail,
-                    re.IGNORECASE,
-                )) and not bool(re.search(
-                    r"\b(?:when i|when we|when it|after|because|"
-                    r"screen|display|error|message|code|turn on|power|"
-                    r"charge|charging|battery|sound|noise|overheat|"
-                    r"freeze|freezes|crash|crashes|restart|restarts|"
-                    r"shut down|shutdown|flicker|flickering|"
-                    r"connect|connection|network|wifi|wi-fi|"
-                    r"slow|minutes|seconds|light|blinking)\b",
-                    relevant_detail,
-                    re.IGNORECASE,
-                ))
-                if generic_symptom_only:
-                    pending_ticket["information_complete"] = False
-                    missing_information = [
-                        "the observable behaviour or symptom"
-                    ]
-                    next_question = (
-                        "What happens when you try to use the laptop? "
-                        "For example, does it fail to turn on, show an error, "
-                        "or do something else?"
-                    )
-                    pending_ticket["missing_information"] = missing_information
-                    interpretation["next_question"] = next_question
-
-                # A model number is product identification, not a useful
-                # investigation detail. Ask about the actual damage or symptom.
-                model_only_detail = bool(re.fullmatch(
-                    r"(?:the\s+)?(?:laptop\s+)?model\s+[a-z0-9][a-z0-9-]*",
-                    relevant_detail.strip(),
-                    re.IGNORECASE,
-                ))
-                if model_only_detail:
-                    pending_ticket["information_complete"] = False
-                    missing_information = [
-                        "the exact damage and whether the laptop powers on"
-                    ]
-                    next_question = (
-                        "Thanks, I've noted the model. You mentioned the laptop "
-                        "is broken into two pieces. Which parts are damaged—for "
-                        "example, the screen, hinge, or casing—and does it still power on?"
-                    )
-                    pending_ticket["missing_information"] = missing_information
-                    interpretation["next_question"] = next_question
-
-                # A severe physical-damage complaint needs enough concrete
-                # facts to be actionable. A bare "it is damaged" answer must
-                # not trigger a premature summary.
-                full_damage_context = " ".join([
-                    str(pending_ticket.get("original_complaint") or ""),
-                    str(pending_ticket.get("additional_details") or ""),
-                ]).lower()
-                severe_breakage = bool(re.search(
-                    r"broken\s+into\s+(?:two|2)|broken\s+in\s+half|"
-                    r"split\s+into\s+(?:two|2)\s+pieces|snapped\s+in\s+two",
-                    full_damage_context,
-                ))
-                if severe_breakage:
-                    details_text = str(pending_ticket.get("additional_details") or "")
-                    has_component_detail = bool(re.search(
-                        r"\b(screen|display|hinge|casing|body|keyboard|lid|base|"
-                        r"frame|left|right|top|bottom|separated|detached|pieces?)\b",
-                        details_text, re.IGNORECASE,
-                    ))
-                    has_power_or_usability_detail = bool(re.search(
-                        r"\b(power|turn on|switch on|boot|start|usable|working|"
-                        r"not working|cannot use|can't use|won't turn)\b",
-                        details_text, re.IGNORECASE,
-                    ))
-                    has_delivery_condition = bool(re.search(
-                        r"\b(arrived\s+(?:damaged|like this|that way)|"
-                        r"damaged\s+when\s+(?:it\s+)?(?:arrived|delivered|received)|"
-                        r"received\s+(?:it\s+)?(?:damaged|like this)|"
-                        r"delivered\s+(?:it\s+)?(?:damaged|like this)|"
-                        r"damage\s+happened\s+after|after\s+(?:i\s+)?received|"
-                        r"after\s+delivery|outer\s+box|packaging\s+was|"
-                        r"box\s+was\s+(?:damaged|crushed|broken))\b",
-                        details_text, re.IGNORECASE,
-                    ))
-                    if not (has_component_detail and has_power_or_usability_detail):
-                        pending_ticket["information_complete"] = False
-                        missing_information = [
-                            "which components are physically separated and whether the laptop is usable"
-                        ]
-                        interpretation["next_question"] = (
-                            "I understand it is badly damaged. Which parts are damaged, "
-                            "and does it still power on?"
-                        )
-                    elif not has_delivery_condition:
-                        pending_ticket["information_complete"] = False
-                        missing_information = [
-                            "whether the damage was present when the laptop was delivered"
-                        ]
-                        interpretation["next_question"] = (
-                            "Was the laptop already in this condition when it was "
-                            "delivered, or did the damage happen after you received it?"
-                        )
-                    pending_ticket["missing_information"] = missing_information
-                    # Severe-damage and other backend safeguards may replace
-                    # the model's next question. Refresh the local variable
-                    # before choosing the response, or the generic LLM reply
-                    # path can override the targeted diagnostic question.
-                    next_question = (
-                        interpretation.get("next_question") or ""
-                    ).strip()
+                # Diagnostic sufficiency and the next question are selected by
+                # the conversation interpreter using the full case context.
+                # Backend code enforces workflow integrity, not symptom-specific
+                # keyword checklists or hardcoded diagnostic questions.
 
                 # Prefer a new follow-up question that has not been asked before.
                 asked_questions = pending_ticket.setdefault("asked_questions", [])
