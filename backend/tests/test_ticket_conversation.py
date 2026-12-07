@@ -85,6 +85,15 @@ class TicketConversationTests(unittest.TestCase):
         self.logging_patcher = patch("main.save_conversation_exchange")
         self.logging_patcher.start()
 
+        self.transcript_load_patcher = patch(
+            "main.get_chat_session_history", return_value=[]
+        )
+        self.transcript_load_patcher.start()
+        self.transcript_save_patcher = patch(
+            "main.save_chat_session_exchange"
+        )
+        self.transcript_save_patcher.start()
+
         # Keep unit tests independent of live Gemini API latency.
         self.gemini_patcher = patch(
             "main.classify_conversation_turn",
@@ -135,6 +144,8 @@ class TicketConversationTests(unittest.TestCase):
         self.domain_patcher.stop()
         self.gemini_patcher.stop()
         self.logging_patcher.stop()
+        self.transcript_load_patcher.stop()
+        self.transcript_save_patcher.stop()
         self.db_patcher.stop()
 
     def send_message(self, message):
@@ -1655,7 +1666,11 @@ class TicketConversationTests(unittest.TestCase):
         pending["detail_messages"] = []
         pending["additional_details"] = ""
 
-        result = self.send_message("I'm done.")
+        with patch(
+            "main.generate_llm_response",
+            return_value="Could you share the order confirmation details so we can verify which model was sent?",
+        ):
+            result = self.send_message("I'm done.")
 
         self.assertFalse(result["ticket_created"])
         self.assertEqual(
@@ -1724,9 +1739,9 @@ class TicketConversationTests(unittest.TestCase):
             "confidence": 0.95,
             "relevant_details": "The laptop is damaged.",
             "issue_summary": "The ordered laptop is broken into two pieces.",
-            "missing_information": [],
-            "next_question": "",
-            "information_complete": True,
+            "missing_information": ["which parts are damaged and whether the laptop can still power on"],
+            "next_question": "I understand it is badly damaged. Which parts are damaged, and does it still power on?",
+            "information_complete": False,
             "needs_clarification": False,
             "clarification_question": "",
         }
@@ -1746,9 +1761,9 @@ class TicketConversationTests(unittest.TestCase):
                 "The ordered laptop is broken into two pieces; the screen and "
                 "hinge have separated and it will not power on."
             ),
-            "missing_information": [],
-            "next_question": "",
-            "information_complete": True,
+            "missing_information": ["whether the damage was already present when the laptop was delivered"],
+            "next_question": "Was the laptop already damaged when it was delivered, or did the damage happen after you received it?",
+            "information_complete": False,
             "needs_clarification": False,
             "clarification_question": "",
         }
@@ -1809,7 +1824,12 @@ class TicketConversationTests(unittest.TestCase):
                 order_field,
             ],
         ):
-            second = self.send_message("ORD-123456")
+            with patch(
+                "main.generate_llm_response",
+                return_value="Which parts of the laptop are damaged, and can it still power on?",
+            ) as mock_followup:
+                second = self.send_message("ORD-123456")
+
 
         self.assertFalse(second["ticket_created"])
         self.assertEqual(
@@ -1817,6 +1837,14 @@ class TicketConversationTests(unittest.TestCase):
         )
         self.assertIn("which parts", second["reply"].lower())
         self.assertEqual(pending["step"], "additional_details")
+        self.assertEqual(
+            mock_followup.call_args.kwargs["conversation_history"][-1]["content"],
+            "Could you please provide your order number?",
+        )
+        self.assertIn(
+            "ORD-123456",
+            mock_followup.call_args.kwargs["customer_message"],
+        )
 
     def test_invalid_investigation_json_preserves_customer_answer(self):
         from services import ticket_conversation_service as service
