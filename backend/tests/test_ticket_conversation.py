@@ -1308,19 +1308,9 @@ class TicketConversationTests(unittest.TestCase):
 
 
 
-    def test_wrong_item_complaint_gets_a_specific_first_followup(self):
-        question = main._first_investigation_question(
-            "I ordered a Model A laptop but got a Model B laptop."
-        )
-        self.assertIn("order confirmation", question.lower())
-        self.assertNotIn("briefly explain what happened", question.lower())
 
-    def test_delivery_complaint_requests_order_number_first(self):
-        question = main._first_investigation_question(
-            "My laptop order has not been delivered."
-        )
-        self.assertIn("order number", question.lower())
-        self.assertIn("trace it", question.lower())
+
+
 
     def test_order_id_reply_is_saved_without_restarting_ticket_flow(self):
         state = main.conversation_states[self.session_id]
@@ -1351,14 +1341,51 @@ class TicketConversationTests(unittest.TestCase):
         self.assertIn("outer packaging", result["reply"].lower())
         self.assertEqual(pending["step"], "additional_details")
 
-    def test_broken_into_two_pieces_gets_damage_specific_followup(self):
+
+
+    @patch("main.generate_llm_response", return_value="Which account or app are you trying to sign in to?")
+    def test_first_investigation_question_is_selected_by_llm_from_full_context(
+        self, mock_generate
+    ):
+        history = [
+            {"role": "user", "content": "I need some help."},
+            {"role": "assistant", "content": "What do you need help with?"},
+            {"role": "user", "content": "I cannot log in."},
+        ]
         question = main._first_investigation_question(
-            "I bought a laptop. It is broken into 2."
+            "I cannot log in.",
+            conversation_history=history,
+            company_id=42,
         )
-        self.assertIn("broken into two pieces", question.lower())
-        self.assertIn("which parts have separated", question.lower())
-        self.assertIn("can it still power on", question.lower())
-        self.assertNotIn("in your own words", question.lower())
+        self.assertEqual(question, "Which account or app are you trying to sign in to?")
+        kwargs = mock_generate.call_args.kwargs
+        self.assertEqual(kwargs["conversation_history"], history)
+        self.assertEqual(kwargs["company_id"], 42)
+        self.assertEqual(kwargs["intent"], "customer_issue")
+        self.assertIn("fixed", kwargs["context"].lower())
+        self.assertIn("already explained", kwargs["context"].lower())
+
+    @patch("main.generate_llm_response", side_effect=RuntimeError("LLM unavailable"))
+    def test_first_investigation_question_has_safe_fallback(self, mock_generate):
+        question = main._first_investigation_question("I cannot log in.")
+        self.assertIn("most important detail", question.lower())
+        self.assertEqual(mock_generate.call_count, 1)
+
+    @patch("main.generate_llm_response", return_value="Which company account or service are you trying to access?")
+    def test_company_scope_clarification_uses_llm_without_reasking_issue(
+        self, mock_generate
+    ):
+        history = [{"role": "user", "content": "I cannot log in."}]
+        question = main._company_scope_clarification_question(
+            "I cannot log in.",
+            conversation_history=history,
+            company_id=42,
+        )
+        self.assertIn("which company account", question.lower())
+        kwargs = mock_generate.call_args.kwargs
+        self.assertEqual(kwargs["conversation_history"], history)
+        self.assertEqual(kwargs["company_id"], 42)
+        self.assertIn("do not ask them to explain", kwargs["context"].lower())
 
     @patch("main._next_missing_ticket_field")
     @patch("main._ask_for_ticket_field")
@@ -1434,13 +1461,7 @@ class TicketConversationTests(unittest.TestCase):
         self.assertIn("human support", result["reply"].lower())
         self.assertIn("?", result["reply"])
 
-    def test_laptop_first_followup_uses_professional_specific_wording(self):
-        question = main._first_investigation_question(
-            "I have an issue with my laptop."
-        )
-        self.assertIn("what is going wrong", question.lower())
-        self.assertIn("try to use it", question.lower())
-        self.assertNotIn("briefly explain what happened", question.lower())
+
 
     @patch("main.interpret_ticket_message")
     def test_repeated_explanation_is_not_saved_as_new_investigation_detail(
@@ -1809,13 +1830,7 @@ class TicketConversationTests(unittest.TestCase):
         self.assertFalse(result["needs_clarification"])
 
 
-    def test_duplicate_payment_followup_acknowledges_customer_naturally(self):
-        question = main._first_investigation_question(
-            "The payment was debited twice."
-        )
-        self.assertIn("frustrating", question.lower())
-        self.assertIn("charged only once", question.lower())
-        self.assertEqual(question.count("?"), 1)
+
 
     def test_nothing_is_not_added_to_the_ticket_summary(self):
         pending = main.conversation_states[self.session_id]["pending_ticket"]
