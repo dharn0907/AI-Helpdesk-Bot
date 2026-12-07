@@ -1373,18 +1373,22 @@ def _company_scope_clarification_question(
     conversation_history=None,
     company_id=None,
 ):
-    """Use the LLM to clarify company relevance without making the customer repeat the issue."""
+    """Use company context to resolve scope without asking the customer to identify the website hosting this chatbot."""
     context = (
-        "The customer has already described a problem, but the available facts "
-        "do not yet establish which company product, account, website, app, or "
-        "service it concerns. Review the active company's saved configuration "
-        "and the full conversation. Ask exactly ONE natural, targeted question "
-        "to identify the missing connection. If the customer has described the "
-        "failure (for example, being unable to log in), do not ask them to explain "
-        "what went wrong again. Ask what they are trying to access or which "
-        "company product/service is involved. Do not assume the issue is outside "
-        "scope, do not request contact details yet, and do not claim a ticket "
-        "has been created."
+        "The customer is speaking to this chatbot through the active company's "
+        "website. Treat an unspecified login, sign-in, or account-access problem "
+        "as referring to the website/account experience where this chatbot is "
+        "embedded, unless the customer explicitly says they are trying to access "
+        "a different third-party website, app, or service. Use the active company's "
+        "saved configuration and the full conversation to determine relevance. "
+        "Do not ask which website, app, device, account, or service they mean when "
+        "the current company website is the natural context. Do not ask them to "
+        "repeat a failure they have already described. Instead, ask the LLM to "
+        "identify the single most useful missing diagnostic detail for this exact "
+        "problem, based on what the customer has already said. Avoid fixed "
+        "questionnaires, keyword-to-question mappings, and generic 'tell me more' "
+        "questions. Do not request passwords, OTPs, or recovery codes. Do not "
+        "request contact details yet or claim a ticket has been created."
     )
     try:
         question = generate_llm_response(
@@ -1393,12 +1397,12 @@ def _company_scope_clarification_question(
             context=context,
             conversation_history=conversation_history or [],
             company_id=company_id,
-            knowledge_type="general",
+            knowledge_type="ticket",
         )
         question = (question or "").strip()
         if question and "?" in question:
             return question
-        raise ValueError("The conversation model did not return a scope clarification.")
+        raise ValueError("The conversation model did not return an issue-specific diagnostic question.")
     except Exception as exc:
         print(f"LLM company-scope clarification failed: {exc}")
         return "Which account, product, app, website, or service are you trying to use?"
