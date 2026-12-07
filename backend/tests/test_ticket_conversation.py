@@ -915,7 +915,10 @@ class TicketConversationTests(unittest.TestCase):
         state.pop("pending_ticket", None)
         state["issue_messages"] = []
         main.classify_conversation_turn.return_value = {
-            "category": "PRODUCT_ENQUIRY",
+            "category": "UNCERTAIN",
+            "confidence": 0.98,
+            "needs_clarification": True,
+            "clarification_question": "Of course. What would you like help with?",
             "safety_concern": False,
             "safety_type": "",
         }
@@ -937,7 +940,43 @@ class TicketConversationTests(unittest.TestCase):
         self.assertTrue(state.get("awaiting_issue_details"))
         self.assertFalse(result["ticket_created"])
         self.assertNotIn("pending_ticket", state)
-        self.assertIn("what happened", result["reply"].lower())
+        self.assertIn("what would you like help with", result["reply"].lower())
+
+    def test_payment_topic_uses_semantic_followup_without_product_assumption(self):
+        state = main.conversation_states[self.session_id]
+        state.pop("pending_ticket", None)
+        state["issue_messages"] = []
+        main.classify_conversation_turn.return_value = {
+            "category": "CUSTOMER_ISSUE",
+            "confidence": 0.98,
+            "needs_clarification": True,
+            "clarification_question": (
+                "What happened with the payment? Was it declined, deducted "
+                "without confirmation, or charged incorrectly?"
+            ),
+            "safety_concern": False,
+            "safety_type": "",
+        }
+
+        with patch(
+            "main.classify_first_level_intent",
+            return_value={
+                "intent": "CUSTOMER_SUPPORT",
+                "confidence": 0.91,
+                "margin": 0.30,
+                "uncertain": False,
+            },
+        ):
+            result = self.send_message("I have some issue related to payment")
+
+        self.assertEqual(
+            result["conversation_status"], "clarifying_support_issue"
+        )
+        self.assertFalse(result["ticket_created"])
+        self.assertNotIn("pending_ticket", state)
+        self.assertIn("what happened with the payment", result["reply"].lower())
+        self.assertNotIn("laptop", result["reply"].lower())
+        self.assertNotIn("smartphone", result["reply"].lower())
 
     @patch("main._check_company_domain")
     def test_uncertain_domain_clarification_preserves_all_customer_turns(
