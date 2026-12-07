@@ -1857,7 +1857,7 @@ class TicketConversationTests(unittest.TestCase):
         prompt = mock_llm.invoke.call_args.args[0].lower()
         self.assertIn("customer-facing conversational reply", prompt)
         self.assertIn("briefly acknowledge the impact", prompt)
-        self.assertIn("do not bundle unrelated requests", prompt)
+        self.assertIn("never bundle unrelated requests", prompt)
 
 
 
