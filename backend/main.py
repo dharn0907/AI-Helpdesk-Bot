@@ -4862,20 +4862,26 @@ def chat(data: dict):
     # Continue an open clarification using the semantic model's assessment.
     # Keep the full conversation context; do not guess the product or issue type.
     if state.get("awaiting_issue_details") and not state.get("pending_ticket"):
-        if (
-            turn_result
-            and turn_result.get("needs_clarification") is True
-            and semantic_category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE", "UNCERTAIN"}
+        state.setdefault("issue_messages", [])
+        if user_message.strip() and (
+            not state["issue_messages"]
+            or state["issue_messages"][-1] != user_message.strip()
         ):
-            clarification = str(turn_result.get("clarification_question") or "").strip()
-            if clarification:
-                state.setdefault("issue_messages", [])
-                if user_message.strip() and (
-                    not state["issue_messages"]
-                    or state["issue_messages"][-1] != user_message.strip()
-                ):
-                    state["issue_messages"].append(user_message.strip())
-                state["issue_messages"] = state["issue_messages"][-8:]
+            state["issue_messages"].append(user_message.strip())
+        state["issue_messages"] = state["issue_messages"][-8:]
+
+        if semantic_category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE"}:
+            # Only an explicit semantic sufficiency decision advances to
+            # domain validation. Missing output remains in clarification.
+            if not turn_result or turn_result.get("needs_clarification") is not False:
+                clarification = str(
+                    (turn_result or {}).get("clarification_question") or ""
+                ).strip()
+                if not clarification:
+                    clarification = (
+                        "Could you explain what happened and what you need "
+                        "help resolving?"
+                    )
                 return _save_and_return(
                     state, history, user_message, clarification,
                     ticket_created=False,
@@ -4883,23 +4889,54 @@ def chat(data: dict):
                     conversation_status="clarifying_support_issue",
                     response_source="semantic_issue_clarification",
                 )
-        elif semantic_category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE"}:
-            state.setdefault("issue_messages", [])
-            if user_message.strip() and (
-                not state["issue_messages"]
-                or state["issue_messages"][-1] != user_message.strip()
-            ):
-                state["issue_messages"].append(user_message.strip())
-            state["issue_messages"] = state["issue_messages"][-8:]
+
             state.pop("awaiting_issue_details", None)
             category = "CUSTOMER_ISSUE"
+        else:
+            # Keep the open clarification if a contextual answer is temporarily
+            # labelled as a product/general enquiry; never start ticket intake.
+            clarification = str(
+                (turn_result or {}).get("clarification_question") or ""
+            ).strip()
+            if not clarification:
+                try:
+                    clarification = generate_llm_response(
+                        customer_message=user_message,
+                        intent="general_enquiry",
+                        context=(
+                            "The customer is answering a question about what "
+                            "help they need. Continue clarifying their actual "
+                            "need using the full conversation. Do not assume a "
+                            "product or industry, and do not start ticket intake. "
+                            "Ask one concise follow-up if the need is unclear."
+                        ),
+                        conversation_history=history,
+                        company_id=state.get("company_id"),
+                        knowledge_type="general",
+                    )
+                    clarification = (clarification or "").strip()
+                except Exception as exc:
+                    print(f"Open support clarification response failed: {exc}")
+                    clarification = ""
+            if not clarification:
+                clarification = (
+                    "Thanks for explaining. What specifically would you "
+                    "like help with?"
+                )
+            return _save_and_return(
+                state, history, user_message, clarification,
+                ticket_created=False,
+                awaiting_issue_details=True,
+                conversation_status="clarifying_support_issue",
+                response_source="semantic_issue_clarification",
+            )
 
     # Let the conversation-understanding model decide whether the customer
     # has described a real issue or needs a clarifying question. Do not infer
     # complaint state from hardcoded phrase/keyword lists.
     if (
         turn_result
-        and turn_result.get("needs_clarification") is True
+        and turn_result.get("needs_clarification") is not False
         and semantic_category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE", "UNCERTAIN"}
         and not state.get("pending_ticket")
     ):
