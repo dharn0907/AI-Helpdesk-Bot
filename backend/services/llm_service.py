@@ -1109,12 +1109,16 @@ REQUIRED RULES:
     complaint just because the exact product name is absent from a short
     configuration field when the business description clearly covers it.
 11. Account access, login, sign-in, and authentication failures are genuine
-    problems. If the customer has not identified which account, app, website,
-    device, or service they are trying to access, return UNCERTAIN and state
-    only that the access target needs clarification. Do not ask the customer
-    to explain the failure again when they have already said they cannot log in.
-    Do not assume that any company supports every third-party app or service;
-    use the customer's answer and the active company configuration to decide.
+    support problems. This chatbot is being used in the active company's
+    website experience: when the customer says they cannot log in but does not
+    name another provider, interpret the issue as the active company's own
+    website/account login and return IN_DOMAIN when that website/account falls
+    within the configured company scope. Do not ask which website, app, device,
+    account, or service they mean merely because they did not repeat the host
+    website's name. Ask for clarification only when the customer explicitly
+    mentions a different third-party service or the company configuration
+    makes the relationship genuinely unclear. Never ask them to explain the
+    login failure again after they have already stated it.
 
 OUTPUT:
 Return ONLY valid JSON in this exact structure:
