@@ -22,16 +22,16 @@ CONVERSATION_MODEL = os.getenv("GEMINI_CONVERSATION_MODEL", CHAT_MODEL)
 # response-generation client is used for greetings and FAQ answers too.
 llm = ChatGoogleGenerativeAI(
     model=CHAT_MODEL,
-    request_timeout=90,
-    retries=2,
+    request_timeout=45,
+    retries=1,
 )
 
 # Dedicated client for structured conversation understanding and ticket flow.
 conversation_llm = ChatGoogleGenerativeAI(
     model=CONVERSATION_MODEL,
     max_tokens=1024,
-    request_timeout=90,
-    retries=2,
+    request_timeout=45,
+    retries=1,
 )
 
 def extract_response_text(content):
