@@ -484,10 +484,19 @@ PRODUCT AND CORRECTION TRACKING:
 - A customer saying they cannot log in, sign in, access an account, or authenticate
   is describing a real failure, not merely naming a topic. Classify it as
   CUSTOMER_ISSUE when it is a new problem, or FOLLOW_UP_ISSUE when it continues
-  an existing case. If the account, app, website, device, or service is not yet
-  identified, set needs_clarification to true and ask which one they are trying
-  to access. Do not ask them to explain the login failure again when they have
-  already said they cannot log in.
+  an existing case. This chatbot is embedded in the active company's website:
+  unless the customer explicitly says they are trying to access a different
+  third-party service, interpret an unspecified login/account-access failure
+  as referring to the active company's own website or customer account.
+  Do not ask which website, app, device, account, or service they mean merely
+  because they did not repeat the website's name. Treat the login failure as
+  sufficiently identified to begin investigating it (needs_clarification=false).
+  The next investigation question must address the failure itself, such as the
+  error or behaviour they see when attempting to sign in, selected naturally
+  from the full conversation and company context. Never ask them to identify
+  the website or repeat what they already said. Do not request passwords, OTPs,
+  or recovery codes. If they explicitly name a different third-party service,
+  clarify that relationship using context rather than assuming it is supported.
 - When a purchase statement follows an earlier question about an issue,
   interpret it as an answer in that context rather than a new category.
 - Do not classify a normal product enquiry as a complaint.
