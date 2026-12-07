@@ -4857,10 +4857,10 @@ def chat(data: dict):
     # can label short turns such as "I need refund" as UNCERTAIN; preserve the
     # customer's explicit requested outcome and enter complaint intake.
     explicit_refund_request = bool(re.search(
-        r"\\b(?:i|we)\\s+(?:need|want|would like|wish to get|want to get)\\s+(?:a\\s+)?refund\\b|"
-        r"\\brefund\\s+(?:my|the)\\s+(?:order|purchase|payment)\\b|"
-        r"\\bplease\\s+refund\\b",
-        re.sub(r"\\s+", " ", user_message.lower()).strip(),
+        r"\b(?:i|we)\s+(?:need|want|would like|wish to get|want to get)\s+(?:a\s+)?refund\b|"
+        r"\brefund\s+(?:my|the)\s+(?:order|purchase|payment)\b|"
+        r"\bplease\s+refund\b",
+        re.sub(r"\s+", " ", user_message.lower()).strip(),
     ))
     if explicit_refund_request:
         category = "CUSTOMER_ISSUE"
