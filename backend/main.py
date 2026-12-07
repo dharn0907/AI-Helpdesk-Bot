@@ -1052,13 +1052,12 @@ def wants_human_support(message):
 
 
 def _save_and_return(state, history, user_message, reply, **payload):
-    """Persist every exchange so the complete current chat survives refreshes."""
+    """Persist every current-chat exchange and retain ticket analytics logging."""
 
     state["history"] = save_history(history, user_message, reply)
+    is_timeout_submission = bool(state.pop("_timeout_submission", False))
 
-    # The transcript is session data, not ticket-only analytics. Persist every
-    # exchange immediately; pending ticket workflow state remains separately
-    # persisted by _persist_pending_ticket_state.
+    # Full customer-visible transcript: one isolated record per chat session.
     try:
         save_chat_session_exchange(
             session_id=state.get("session_id"),
@@ -1066,13 +1065,58 @@ def _save_and_return(state, history, user_message, reply, **payload):
             chatbot_id=state.get("chatbot_id"),
             customer_id=state.get("customer_id"),
             customer_email=state.get("customer_email"),
-            user_message="" if state.pop("_timeout_submission", False) else user_message,
+            user_message="" if is_timeout_submission else user_message,
             bot_reply=reply,
         )
     except Exception as exc:
-        print(f"CONVERSATION TRANSCRIPT SAVE ERROR: {exc}")
+        print(f"CHAT TRANSCRIPT SAVE ERROR: {exc}")
 
-    state.pop("ticket_conversation_buffer", None)
+    # Preserve the existing ticket/approved-solution conversation analytics.
+    ticket_buffer = state.get("ticket_conversation_buffer", [])
+    if state.get("pending_ticket"):
+        ticket_buffer.append({
+            "user_message": "" if is_timeout_submission else user_message,
+            "bot_reply": reply,
+        })
+        state["ticket_conversation_buffer"] = ticket_buffer
+
+    elif payload.get("response_source") == "agent_approved_resolution":
+        try:
+            save_conversation_exchange(
+                session_id=state.get("session_id"),
+                company_id=state.get("company_id"),
+                chatbot_id=state.get("chatbot_id"),
+                customer_id=state.get("customer_id"),
+                customer_email=state.get("customer_email"),
+                user_message="" if is_timeout_submission else user_message,
+                bot_reply=reply,
+            )
+        except Exception as exc:
+            print(f"APPROVED SOLUTION CONVERSATION LOG ERROR: {exc}")
+
+    elif payload.get("ticket_created") is True:
+        ticket_buffer.append({
+            "user_message": "" if is_timeout_submission else user_message,
+            "bot_reply": reply,
+        })
+        try:
+            for exchange in ticket_buffer:
+                save_conversation_exchange(
+                    session_id=state.get("session_id"),
+                    company_id=state.get("company_id"),
+                    chatbot_id=state.get("chatbot_id"),
+                    customer_id=state.get("customer_id"),
+                    customer_email=state.get("customer_email"),
+                    user_message=exchange["user_message"],
+                    bot_reply=exchange["bot_reply"],
+                )
+        except Exception as exc:
+            print(f"CONVERSATION LOG ERROR: {exc}")
+        finally:
+            state.pop("ticket_conversation_buffer", None)
+    else:
+        state.pop("ticket_conversation_buffer", None)
+
     _persist_pending_ticket_state(state)
 
     thread_uuid = state.get("zep_thread_uuid")
@@ -2100,13 +2144,14 @@ def chat(data: dict):
     finally:
         restore_db.close()
     print("CHAT STATE TRACE:", state_key, "pending:", (state.get("pending_ticket") or {}).get("step"), "state_id:", id(state))
-    history = state.get("history")
-    if not history:
-        transcript_messages = get_chat_session_history(
-            session_id=session_id,
-            company_id=company_id,
-            chatbot_id=chatbot_id,
-        )
+    # The database transcript is authoritative and contains the complete
+    # current session. Pending ticket state is restored separately below.
+    transcript_messages = get_chat_session_history(
+        session_id=session_id,
+        company_id=company_id,
+        chatbot_id=chatbot_id,
+    )
+    if transcript_messages:
         history = [
             {
                 "role": "user" if item["sender"] == "user" else "assistant",
@@ -2114,8 +2159,8 @@ def chat(data: dict):
             }
             for item in transcript_messages
         ]
-    if history is None:
-        history = []
+    else:
+        history = state.get("history") or []
     state["history"] = history
 
     state["session_id"] = session_id
