@@ -1333,91 +1333,75 @@ def _classify_issue(issue_text):
     return intent_result, intervention_result
 
 
-def _first_investigation_question(complaint):
-    """Ask a useful next question based on what the customer has already reported."""
-    text = (complaint or "").lower()
-
-    # A wrong-item complaint already tells us that the order and delivery differ.
-    # Do not ask the customer to explain the same order problem again.
-    wrong_item = re.search(
-        r"\b(order(?:ed)?|bought|purchased)\b.{0,100}\b(received|got|delivered|sent)\b"
-        r"|\b(received|got|delivered|sent)\b.{0,100}\b(wrong|different|another)\b",
-        text,
+def _first_investigation_question(
+    complaint,
+    conversation_history=None,
+    company_id=None,
+):
+    """Ask the LLM to choose the next investigation question from the full case context."""
+    context = (
+        "The customer has described a support problem. Review the complete "
+        "conversation and the complaint below. Ask exactly ONE useful, specific "
+        "follow-up question that advances understanding of this particular issue. "
+        "Do not use a fixed questionnaire, keyword-to-question mapping, or generic "
+        "'tell me more' wording. Do not ask what went wrong if the customer has "
+        "already explained the failure. Identify only the most important missing "
+        "fact. Avoid repeating any question already asked or information already "
+        "provided. Do not request passwords, OTPs, recovery codes, or other secrets. "
+        "Do not claim a ticket has been created."
     )
-    if wrong_item and re.search(r"\b(wrong|different|another|instead|but)\b", text):
-        return (
-            "I understand that the item you received differs from what you ordered. "
-            "Was the different model or item shown on your order confirmation, "
-            "or did the package contain something different?"
+    try:
+        question = generate_llm_response(
+            customer_message=complaint or "",
+            intent="customer_issue",
+            context=context,
+            conversation_history=conversation_history or [],
+            company_id=company_id,
+            knowledge_type="ticket",
         )
+        question = (question or "").strip()
+        if question and "?" in question:
+            return question
+        raise ValueError("The conversation model did not return a follow-up question.")
+    except Exception as exc:
+        print(f"LLM first-investigation question failed: {exc}")
+        return "What is the most important detail about the problem that would help us understand what happened?"
 
-    duplicate_payment = re.search(
-        r"\b(?:debited|charged|deducted|taken)\b.{0,45}\b(?:twice|two times|again)\b"
-        r"|\b(?:twice|two times)\b.{0,45}\b(?:debited|charged|deducted|taken)\b",
-        text,
+
+def _company_scope_clarification_question(
+    issue_text,
+    conversation_history=None,
+    company_id=None,
+):
+    """Use the LLM to clarify company relevance without making the customer repeat the issue."""
+    context = (
+        "The customer has already described a problem, but the available facts "
+        "do not yet establish which company product, account, website, app, or "
+        "service it concerns. Review the active company's saved configuration "
+        "and the full conversation. Ask exactly ONE natural, targeted question "
+        "to identify the missing connection. If the customer has described the "
+        "failure (for example, being unable to log in), do not ask them to explain "
+        "what went wrong again. Ask what they are trying to access or which "
+        "company product/service is involved. Do not assume the issue is outside "
+        "scope, do not request contact details yet, and do not claim a ticket "
+        "has been created."
     )
-    if duplicate_payment:
-        return (
-            "I'm sorry—that's frustrating, especially when you expected to be "
-            "charged only once. Was this payment for an order or service with us?"
+    try:
+        question = generate_llm_response(
+            customer_message=issue_text or "",
+            intent="customer_issue",
+            context=context,
+            conversation_history=conversation_history or [],
+            company_id=company_id,
+            knowledge_type="general",
         )
-
-    if re.search(r"\b(payment|paid|charge|charged|debit|debited|transaction|billing)\b", text):
-        return (
-            "I can help look into the payment issue. What happened when you "
-            "tried to pay, and what did you expect to happen?"
-        )
-    if re.search(
-        r"\b(?:broken\s+into\s+(?:two|2)(?:\s+pieces?)?|broken\s+in\s+half|"
-        r"split\s+into\s+(?:two|2)\s+pieces|snapped\s+in\s+two)\b",
-        text,
-    ):
-        return (
-            "I understand the laptop is broken into two pieces. Which parts "
-            "have separated, and can it still power on?"
-        )
-    if re.search(r"\b(delivery|shipping|shipment|order|package)\b", text):
-        return (
-            "I understand this is about your order or delivery. To help the "
-            "support team trace it, could you please share your order number? "
-            "After that, I'll ask a few focused questions about the delivery."
-        )
-    if re.search(r"\b(login|log in|sign in|signin|account|password)\b", text):
-        return "What happens when you try to sign in to your account?"
-    if re.search(r"\b(refund|reimburse|money back)\b", text):
-        return "Could you tell me what happened with your refund and when you requested it?"
-    # A concrete physical-breakage report must not be followed by a
-    # generic request to explain the same problem again. Ask for the missing
-    # facts that help support assess the damage.
-    if re.search(
-        r"\b(?:broken\s+into\s+(?:two|2)(?:\s+pieces?)?|broken\s+in\s+half|"
-        r"split\s+into\s+(?:two|2)\s+pieces|snapped\s+in\s+two)\b",
-        text,
-    ):
-        return (
-            "I understand that the device is broken into two pieces. "
-            "Which parts have separated, and was it already damaged when "
-            "the package was delivered?"
-        )
-
-    if re.search(r"\b(cracked|shattered|snapped|physically damaged)\b", text):
-        return (
-            "I'm sorry the device is physically damaged. Which part is "
-            "damaged, and was the damage present when you received it?"
-        )
-
-    if re.search(r"\b(product|device|item|goods|laptop|smartphone|headphone)\b", text):
-        return (
-            "I'm sorry you're having trouble with your device. In your own "
-            "words, what is going wrong, and what do you notice when you try "
-            "to use it?"
-        )
-
-    return (
-        "I'm here to help. Could you describe what went wrong and what you "
-        "were trying to do when it happened?"
-    )
-
+        question = (question or "").strip()
+        if question and "?" in question:
+            return question
+        raise ValueError("The conversation model did not return a scope clarification.")
+    except Exception as exc:
+        print(f"LLM company-scope clarification failed: {exc}")
+        return "Which account, product, app, website, or service are you trying to use?"
 
 def _start_ticket_collection(
     state,
@@ -2682,7 +2666,9 @@ def chat(data: dict):
             pending_ticket.pop("intake_stage", None)
             pending_ticket["step"] = "additional_details"
             followup = _first_investigation_question(
-                _ticket_intake_context(pending_ticket)
+                _ticket_intake_context(pending_ticket),
+                conversation_history=history,
+                company_id=state.get("company_id"),
             )
             asked = pending_ticket.setdefault("asked_questions", [])
             normalized_followup = " ".join(followup.casefold().split())
@@ -2745,7 +2731,11 @@ def chat(data: dict):
                     state, history, user_message, initial_complaint,
                     intent_result["intent"], intervention_result["intervention"],
                     intervention_result["confidence"],
-                    _first_investigation_question(initial_complaint),
+                    _first_investigation_question(
+                        initial_complaint,
+                        conversation_history=history,
+                        company_id=state.get("company_id"),
+                    ),
                 )
             pending_ticket["step"] = "human_support_issue_details"
             return _save_and_return(
@@ -3074,7 +3064,11 @@ def chat(data: dict):
             intent_result["intent"],
             intervention_result["intervention"],
             intervention_result["confidence"],
-            _first_investigation_question(complaint),
+            _first_investigation_question(
+                complaint,
+                conversation_history=history,
+                company_id=state.get("company_id"),
+            ),
         )
 
     # Email collection is handled by its dedicated handler below. Only
@@ -3427,7 +3421,11 @@ def chat(data: dict):
             if domain_decision == "UNCERTAIN":
                 return _save_and_return(
                     state, history, user_message,
-                    "Before I continue, could you identify the exact product or service involved and confirm whether the issue concerns an order or service from this company?",
+                    _company_scope_clarification_question(
+                        domain_text,
+                        conversation_history=history,
+                        company_id=state.get("company_id"),
+                    ),
                     ticket_created=False,
                     awaiting_additional_details=True,
                     conversation_status="domain_clarification_required",
@@ -3991,7 +3989,11 @@ def chat(data: dict):
                         pending_ticket["information_complete"] = False
                         return _save_and_return(
                             state, history, user_message,
-                            "I need to confirm which company product or service this concerns. Could you identify the product or service involved?",
+                            _company_scope_clarification_question(
+                                complete_domain_text,
+                                conversation_history=history,
+                                company_id=state.get("company_id"),
+                            ),
                             ticket_created=False,
                             awaiting_additional_details=True,
                             conversation_status="domain_clarification_required",
@@ -4349,7 +4351,9 @@ def chat(data: dict):
                     "please provide more details.",
                 }:
                     follow_up = _first_investigation_question(
-                        pending_ticket.get("original_complaint")
+                        pending_ticket.get("original_complaint"),
+                        conversation_history=history,
+                        company_id=state.get("company_id"),
                     )
                 pending_ticket["information_complete"] = False
                 pending_ticket["missing_information"] = missing
@@ -4993,7 +4997,11 @@ def chat(data: dict):
             state["issue_messages"] = [user_message.strip()] if user_message.strip() else []
             return _save_and_return(
                 state, history, user_message,
-                "Before I can guide you, could you identify the product or service involved, explain what is going wrong, and how it relates to this company?",
+                _company_scope_clarification_question(
+                    user_message,
+                    conversation_history=history,
+                    company_id=state.get("company_id"),
+                ),
                 ticket_created=False,
                 awaiting_issue_details=True,
                 conversation_status="domain_clarification_required",
@@ -5388,8 +5396,11 @@ def chat(data: dict):
                 # receiving a different item.
                 state["awaiting_issue_details"] = True
                 reply = (
-                    "I can help check that. Could you identify the exact "
-                    "product or service involved and explain what went wrong?"
+                    _company_scope_clarification_question(
+                        issue_text,
+                        conversation_history=history,
+                        company_id=state.get("company_id"),
+                    )
                 )
                 status = "domain_clarification_required"
             return _save_and_return(
