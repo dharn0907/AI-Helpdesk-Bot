@@ -333,10 +333,26 @@ function ChatApp() {
             <p>Your personal customer support assistant</p>
           </div>
 
-          <button
-            onClick={() => setActiveView("admin")}
-            style={{ padding: "8px 12px", border: 0, borderRadius: 7, cursor: "pointer" }}
-          >Admin Dashboard</button>
+          <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+            <button
+              type="button"
+              onClick={() => {
+                if (loading || uploading) return;
+                const nextSessionId = crypto.randomUUID();
+                sessionIdRef.current = nextSessionId;
+                localStorage.setItem(sessionStorageKey, nextSessionId);
+                setMessages([]);
+                setMessage("");
+                setEmailAddress("");
+                setEmailError("");
+              }}
+              style={{ padding: "8px 12px", border: "1px solid rgba(255,255,255,0.5)", borderRadius: 7, cursor: "pointer" }}
+            >New chat</button>
+            <button
+              onClick={() => setActiveView("admin")}
+              style={{ padding: "8px 12px", border: 0, borderRadius: 7, cursor: "pointer" }}
+            >Admin Dashboard</button>
+          </div>
 
           <span style={styles.status}>â— Online</span>
         </header>
