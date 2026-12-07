@@ -4099,34 +4099,30 @@ def chat(data: dict):
             try:
                 reply = generate_llm_response(
                     customer_message=user_message,
-                    intent="customer_support",
+                    intent="customer_issue",
                     context=(
-                        "The customer has an active support request but "
-                        "has asked a separate question.\n"
-                        "IMPORTANT: Answer the customer's latest question "
-                        "as the MAIN priority. Give a complete, useful, "
-                        "natural answer. Do not ignore the question or "
-                        "replace its answer with a reminder about the "
-                        "support issue.\n"
-                        "You are an AI support assistant for this company. "
-                        "If asked who you are, explain this honestly. "
-                        "For general knowledge questions about sports, "
-                        "technology, education, people, science, or other "
-                        "topics, answer normally using your knowledge. "
-                        "Do not claim that you cannot answer because you "
-                        "are a support assistant. Do not invent facts.\n"
-                        "After answering, you may add one short, natural "
-                        "sentence acknowledging that the customer's "
-                        "support request is still available. Do not force "
-                        "the conversation back to it.\n"
+                        "The customer has an active support investigation "
+                        "and is asking for guidance or a side answer.\n"
+                        "Answer the latest question directly. If they ask "
+                        "for troubleshooting tips, provide safe, practical "
+                        "steps relevant to the confirmed issue, using the "
+                        "active company's Ticket Knowledge Base as the "
+                        "primary source. Do not invent company-specific "
+                        "settings, policies, or unavailable features. "
+                        "Never ask for passwords, OTPs, or recovery codes. "
+                        "If the knowledge base does not contain a verified "
+                        "fix, say so and offer only low-risk general checks.\n"
+                        "Do not replace the answer with a reminder about "
+                        "the ticket. After answering, you may briefly say "
+                        "the support request remains open.\n"
                         "Preserve the existing pending ticket and all "
-                        "collected details. Do not modify the issue "
-                        "summary or details. Do not create, cancel, or "
-                        "pause a ticket. Do not repeat questions that "
-                        "have already been answered."
+                        "collected details. Do not add the question itself "
+                        "to the issue summary, change the complaint, or "
+                        "create/cancel/pause a ticket."
                     ),
                     conversation_history=history,
                     company_id=state.get("company_id"),
+                    knowledge_type="ticket",
                 )
                 reply = (reply or "").strip()
                 if not reply:
