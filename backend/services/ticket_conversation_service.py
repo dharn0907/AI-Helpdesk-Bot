@@ -64,7 +64,10 @@ Latest customer message: {customer_message}
 DECISION PROCESS
 1. Interpret the latest message in context. Classify it as exactly one action:
    ADD_DETAIL, GREETING, SIDE_QUESTION, UNRELATED, COMPLETE, PAUSE, CANCEL,
-   or UNCERTAIN.
+   or UNCERTAIN. A request for troubleshooting advice, an explanation, or
+   practical steps to resolve the SAME active issue is SIDE_QUESTION, not
+   ADD_DETAIL. Do not append the customer's request for advice to the issue
+   summary; the backend will answer it while preserving the pending case.
 2. ADD_DETAIL means the customer supplied a fact, answered a question (including
    "yes", "no", "I don't know", or unavailable information), or corrected a fact.
    Record only the new information in relevant_details. Do not discard earlier
