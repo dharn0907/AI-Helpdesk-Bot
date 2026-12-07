@@ -3492,6 +3492,26 @@ def chat(data: dict):
             }
         )
 
+        # Do not silently advance an investigation when the reasoning model
+        # failed. Keep the pending ticket and transcript intact, and tell the
+        # customer that processing is temporarily unavailable. A later turn
+        # can retry the LLM analysis; no canned diagnostic question is invented.
+        if interpretation.get("llm_unavailable") is True:
+            return _save_and_return(
+                state,
+                history,
+                user_message,
+                (
+                    "I'm having a temporary technical issue processing your "
+                    "message. Your support request is still open. Please try "
+                    "sending that message again shortly."
+                ),
+                ticket_created=False,
+                awaiting_additional_details=True,
+                conversation_status="support_investigation_temporarily_unavailable",
+                response_source="llm_investigation_unavailable",
+            )
+
         # A customer may resolve an order contradiction by confirming that
         # no purchase was made. This is a pre-purchase enquiry, not a
         # delivery complaint: close the pending intake before any summary,
