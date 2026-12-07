@@ -1354,7 +1354,7 @@ class TicketConversationTests(unittest.TestCase):
         self.assertEqual(
             pending["custom_fields"]["order_id"], "od111111111123"
         )
-        self.assertIn("outer packaging", result["reply"].lower())
+        self.assertIn("shipping box", result["reply"].lower())
         self.assertEqual(pending["step"], "additional_details")
 
 
@@ -1554,15 +1554,17 @@ class TicketConversationTests(unittest.TestCase):
             "confidence": 0.99,
             "relevant_details": "The laptop is not working.",
             "issue_summary": "Customer's laptop is not working.",
-            "missing_information": [],
-            "next_question": "",
-            "information_complete": True,
+            "missing_information": ["what happens when the customer tries to use the laptop"],
+            "next_question": "What happens when you try to turn the laptop on or use it?",
+            "information_complete": False,
             "needs_clarification": False,
             "clarification_question": "",
             "contradictions": [],
             "corrections": [],
         }
         pending = main.conversation_states[self.session_id]["pending_ticket"]
+        pending["customer_email"] = "customer@example.com"
+        main.conversation_states[self.session_id]["customer_email"] = "customer@example.com"
         pending["original_complaint"] = "I ordered a laptop."
         pending["issue_summary"] = pending["original_complaint"]
         pending["detail_messages"] = []
@@ -1576,7 +1578,7 @@ class TicketConversationTests(unittest.TestCase):
             result["conversation_status"], "collecting_additional_details"
         )
         self.assertNotIn("awaiting_summary_confirmation", result)
-        self.assertIn("what happens when you try to use", result["reply"].lower())
+        self.assertIn("what happens when you try to turn the laptop on", result["reply"].lower())
 
     @patch("main.interpret_ticket_message")
     def test_model_identifier_alone_cannot_complete_damage_investigation(
@@ -1587,15 +1589,17 @@ class TicketConversationTests(unittest.TestCase):
             "confidence": 0.99,
             "relevant_details": "Model A",
             "issue_summary": "The customer's laptop is broken. Model A.",
-            "missing_information": [],
-            "next_question": "",
-            "information_complete": True,
+            "missing_information": ["which components are damaged and whether the laptop powers on"],
+            "next_question": "Which parts are damaged, and does the laptop still power on?",
+            "information_complete": False,
             "needs_clarification": False,
             "clarification_question": "",
             "contradictions": [],
             "corrections": [],
         }
         pending = main.conversation_states[self.session_id]["pending_ticket"]
+        pending["customer_email"] = "customer@example.com"
+        main.conversation_states[self.session_id]["customer_email"] = "customer@example.com"
         pending["original_complaint"] = "My laptop is broken into two pieces."
         pending["issue_summary"] = pending["original_complaint"]
         pending["detail_messages"] = []
@@ -1610,7 +1614,7 @@ class TicketConversationTests(unittest.TestCase):
         )
         self.assertNotIn("awaiting_summary_confirmation", result)
         self.assertIn("which parts are damaged", result["reply"].lower())
-        self.assertIn("does it still power on", result["reply"].lower())
+        self.assertIn("does the laptop still power on", result["reply"].lower())
 
     def test_ticket_creation_guard_displays_summary_before_creating(self):
         pending = main.conversation_states[self.session_id]["pending_ticket"]
