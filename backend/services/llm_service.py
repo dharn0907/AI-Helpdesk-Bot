@@ -1,5 +1,6 @@
 """Gemini-powered conversational and conversation-understanding service."""
 
+import os
 import json
 
 import re
@@ -12,21 +13,25 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 
 load_dotenv()
 
+# Keep model selection configurable without changing the conversation code.
+# Gemini 3.8 Flash is the current stable general-purpose Flash model.
+CHAT_MODEL = os.getenv("GEMINI_CHAT_MODEL", "gemini-3.8-flash")
+CONVERSATION_MODEL = os.getenv("GEMINI_CONVERSATION_MODEL", CHAT_MODEL)
+
+# Apply explicit request limits and retries to BOTH clients. The general
+# response-generation client is used for greetings and FAQ answers too.
 llm = ChatGoogleGenerativeAI(
-
-    model="gemini-3.5-flash-lite",
-
-    temperature=0.2
-
+    model=CHAT_MODEL,
+    request_timeout=90,
+    retries=2,
 )
 
-# Dedicated Gemini configuration for conversation understanding
+# Dedicated client for structured conversation understanding and ticket flow.
 conversation_llm = ChatGoogleGenerativeAI(
-    model="gemini-3.5-flash-lite",
-    temperature=0.2,
+    model=CONVERSATION_MODEL,
     max_tokens=1024,
-    request_timeout=30,
-    retries=1
+    request_timeout=90,
+    retries=2,
 )
 
 def extract_response_text(content):
