@@ -101,7 +101,18 @@ def _check_company_domain(issue_text, conversation_history=None, company_id=None
     )
 
 
-def _domain_rejection_message():
+def _domain_rejection_message(company_id=None):
+    """Explain the configured tenant scope without exposing another tenant's settings."""
+    config = _get_active_company_config(company_id)
+    company_name = (config or {}).get("company_name") or "This company"
+    scope = (config or {}).get("what_this_bot_helps_with") or ""
+    if scope:
+        return (
+            f"I'm sorry, but this request is outside {company_name}'s support scope. "
+            f"This chatbot is configured to help with: {scope}. "
+            "I can't create a support ticket for this request. "
+            "Please contact the relevant service provider for assistance."
+        )
     return (
         "I'm sorry, but this issue appears to be outside the services "
         "this company's chatbot is configured to support. I can't create "
@@ -1319,21 +1330,89 @@ def _classify_issue(issue_text):
 
 
 def _first_investigation_question(complaint):
-    """Ask an open, issue-specific question without assuming the cause."""
+    """Ask a useful next question based on what the customer has already reported."""
     text = (complaint or "").lower()
 
+    # A wrong-item complaint already tells us that the order and delivery differ.
+    # Do not ask the customer to explain the same order problem again.
+    wrong_item = re.search(
+        r"\b(order(?:ed)?|bought|purchased)\b.{0,100}\b(received|got|delivered|sent)\b"
+        r"|\b(received|got|delivered|sent)\b.{0,100}\b(wrong|different|another)\b",
+        text,
+    )
+    if wrong_item and re.search(r"\b(wrong|different|another|instead|but)\b", text):
+        return (
+            "I understand that the item you received differs from what you ordered. "
+            "Was the different model or item shown on your order confirmation, "
+            "or did the package contain something different?"
+        )
+
+    duplicate_payment = re.search(
+        r"\b(?:debited|charged|deducted|taken)\b.{0,45}\b(?:twice|two times|again)\b"
+        r"|\b(?:twice|two times)\b.{0,45}\b(?:debited|charged|deducted|taken)\b",
+        text,
+    )
+    if duplicate_payment:
+        return (
+            "I'm sorry—that's frustrating, especially when you expected to be "
+            "charged only once. Was this payment for an order or service with us?"
+        )
+
     if re.search(r"\b(payment|paid|charge|charged|debit|debited|transaction|billing)\b", text):
-        return "Could you briefly explain what happened with your payment?"
+        return (
+            "I can help look into the payment issue. What happened when you "
+            "tried to pay, and what did you expect to happen?"
+        )
+    if re.search(
+        r"\b(?:broken\s+into\s+(?:two|2)(?:\s+pieces?)?|broken\s+in\s+half|"
+        r"split\s+into\s+(?:two|2)\s+pieces|snapped\s+in\s+two)\b",
+        text,
+    ):
+        return (
+            "I understand the laptop is broken into two pieces. Which parts "
+            "have separated, and can it still power on?"
+        )
     if re.search(r"\b(delivery|shipping|shipment|order|package)\b", text):
-        return "Could you briefly explain what happened with your order or delivery?"
+        return (
+            "I understand this is about your order or delivery. To help the "
+            "support team trace it, could you please share your order number? "
+            "After that, I'll ask a few focused questions about the delivery."
+        )
     if re.search(r"\b(login|log in|sign in|signin|account|password)\b", text):
         return "What happens when you try to sign in to your account?"
     if re.search(r"\b(refund|reimburse|money back)\b", text):
-        return "Could you tell me what happened with your refund?"
-    if re.search(r"\b(product|device|item|goods)\b", text):
-        return "Could you briefly explain what problem you're experiencing with the product?"
+        return "Could you tell me what happened with your refund and when you requested it?"
+    # A concrete physical-breakage report must not be followed by a
+    # generic request to explain the same problem again. Ask for the missing
+    # facts that help support assess the damage.
+    if re.search(
+        r"\b(?:broken\s+into\s+(?:two|2)(?:\s+pieces?)?|broken\s+in\s+half|"
+        r"split\s+into\s+(?:two|2)\s+pieces|snapped\s+in\s+two)\b",
+        text,
+    ):
+        return (
+            "I understand that the device is broken into two pieces. "
+            "Which parts have separated, and was it already damaged when "
+            "the package was delivered?"
+        )
 
-    return "Could you briefly explain what happened?"
+    if re.search(r"\b(cracked|shattered|snapped|physically damaged)\b", text):
+        return (
+            "I'm sorry the device is physically damaged. Which part is "
+            "damaged, and was the damage present when you received it?"
+        )
+
+    if re.search(r"\b(product|device|item|goods|laptop|smartphone|headphone)\b", text):
+        return (
+            "I'm sorry you're having trouble with your device. In your own "
+            "words, what is going wrong, and what do you notice when you try "
+            "to use it?"
+        )
+
+    return (
+        "I'm here to help. Could you describe what went wrong and what you "
+        "were trying to do when it happened?"
+    )
 
 
 def _start_ticket_collection(
@@ -1365,17 +1444,30 @@ def _start_ticket_collection(
         "human_support_requested": bool(existing_pending.get("human_support_requested")),
         "step": "additional_details",
         "custom_fields": existing_pending.get("custom_fields", {}),
+        "asked_questions": existing_pending.get("asked_questions", []),
     }
-    # Collect company-configured required contact fields at the beginning
-    # of ticket intake, before asking the customer to describe the issue.
-    first_global_field = _next_missing_global_ticket_field(
-        state["pending_ticket"], state.get("company_id")
+    # Collect every company-configured required field as soon as the
+    # complaint intent is known. This includes category-specific fields
+    # (for example, an order number for Delivery / Shipping), not just
+    # global contact fields.
+    first_required_field = _next_missing_ticket_field(
+        state["pending_ticket"],
+        state.get("company_id"),
+        include_optional=False,
     )
-    if first_global_field:
+    if first_required_field:
         state["pending_ticket"]["intake_stage"] = "initial_contact"
         return _ask_for_ticket_field(
-            state, history, user_message, state["pending_ticket"], first_global_field
+            state, history, user_message,
+            state["pending_ticket"], first_required_field,
         )
+    if reply and "?" in reply:
+        normalized_reply = " ".join(reply.casefold().split())
+        if not any(
+            " ".join(str(question).casefold().split()) == normalized_reply
+            for question in state["pending_ticket"]["asked_questions"]
+        ):
+            state["pending_ticket"]["asked_questions"].append(reply)
     return _save_and_return(
         state,
         history,
@@ -1453,7 +1545,16 @@ def _ticket_additional_details_for_storage(pending_ticket, company_id=None):
     return "\n\n".join(sections)
 
 
-def _get_ticket_intake_fields(company_id, intent):
+def _ticket_intake_context(pending_ticket):
+    parts = [
+        pending_ticket.get("original_complaint") or "",
+        pending_ticket.get("additional_details") or "",
+        *(pending_ticket.get("detail_messages") or []),
+    ]
+    return " ".join(str(part).strip() for part in parts if str(part).strip())
+
+
+def _get_ticket_intake_fields(company_id, intent, complaint=""):
     db = SessionLocal()
     try:
         row = db.query(TicketIntakeConfiguration).filter(TicketIntakeConfiguration.company_id == company_id).first()
@@ -1484,7 +1585,8 @@ def _get_ticket_intake_fields(company_id, intent):
             "order cancellation": {"cancellation", "cancel order", "order cancellation"},
             "general enquiry": {"general enquiry", "general question"},
         }
-        for category in config.get("categories") or []:
+        categories = config.get("categories") or []
+        for category in categories:
             key = str(category.get("key") or "").lower()
             label = re.sub(r"[^a-z0-9]+", " ", str(category.get("label") or "").lower()).strip()
             alias_match = label in category_aliases.get(normalized_category, set())
@@ -1498,6 +1600,67 @@ def _get_ticket_intake_fields(company_id, intent):
                             field["prompt"] = "What phone number can our support team use to contact you?"
                 fields.extend(category_fields)
                 break
+
+        # Order identifiers configured under Delivery / Shipping also apply
+        # to a purchased product that arrived damaged or incorrect.
+        complaint_text = str(complaint or "").lower()
+        purchase_context = bool(re.search(
+            r"\b(order|ordered|purchase|purchased|bought|received|delivered|package|shipment|shipping)\b",
+            complaint_text,
+        ))
+        if purchase_context:
+            existing_order_keys = {
+                str(field.get("key") or "").lower() for field in fields
+            }
+            for category in categories:
+                category_label = re.sub(
+                    r"[^a-z0-9]+", " ",
+                    str(category.get("label") or "").lower()
+                ).strip()
+                category_key = str(category.get("key") or "").lower()
+                if not (
+                    category_label == "delivery shipping"
+                    or category_key in {"delivery_issue", "delivery_shipping"}
+                ):
+                    continue
+                for configured_field in category.get("fields") or []:
+                    field_key = str(configured_field.get("key") or "").lower()
+                    field_label = str(configured_field.get("label") or "").lower()
+                    is_order_identifier = (
+                        field_key in {"order_id", "order_number", "order_reference"}
+                        or "order number" in field_label
+                        or "order id" in field_label
+                        or "order reference" in field_label
+                    )
+                    if is_order_identifier and field_key not in existing_order_keys:
+                        fields.append(dict(configured_field))
+                        existing_order_keys.add(field_key)
+                break
+        # An order reference is essential for delivery investigations. Add
+        # it only to delivery-related tickets when the company has not already
+        # configured an equivalent required field for that category.
+        is_delivery_category = normalized_category == "delivery shipping"
+        order_reference_fields = [
+            field for field in fields
+            if str(field.get("key") or "").lower() in {
+                "order_id", "order_number", "order_reference"
+            }
+            or "order number" in str(field.get("label") or "").lower()
+        ]
+        if is_delivery_category and order_reference_fields:
+            for field in order_reference_fields:
+                field["required"] = True
+        if is_delivery_category and not order_reference_fields:
+            fields.append({
+                "key": "order_number",
+                "label": "Order number",
+                "type": "text",
+                "required": True,
+                "prompt": (
+                    "Could you share your order number? Our team needs it "
+                    "to locate the order and investigate the delivery."
+                ),
+            })
         return fields
     finally:
         db.close()
@@ -1541,18 +1704,23 @@ def _next_missing_global_ticket_field(pending_ticket, company_id):
         db.close()
 
 
-def _ticket_email_required(company_id, intent):
+def _ticket_email_required(company_id, intent, complaint=""):
     return any(
         (field.get("key") == "email" or field.get("type") == "email") and field.get("required", False)
-        for field in _get_ticket_intake_fields(company_id, intent)
+        for field in _get_ticket_intake_fields(company_id, intent, complaint)
     )
 
 
 def _next_missing_ticket_field(pending_ticket, company_id, include_optional=False):
     values = pending_ticket.setdefault("custom_fields", {})
     skipped = set(pending_ticket.get("skipped_intake_fields") or [])
-    for field in _get_ticket_intake_fields(company_id, pending_ticket.get("intent")):
+    for field in _get_ticket_intake_fields(company_id, pending_ticket.get("intent"), _ticket_intake_context(pending_ticket)):
         key = field.get("key")
+        # Global contact fields are collected by
+        # _next_missing_global_ticket_field(). Do not re-request the default
+        # email field during every investigation turn for an existing ticket.
+        if key == "email" or field.get("type") == "email":
+            continue
         if key in skipped:
             continue
         if not field.get("required", False) and not include_optional:
@@ -1566,14 +1734,14 @@ def _next_missing_ticket_field(pending_ticket, company_id, include_optional=Fals
 def _ticket_custom_fields_for_storage(pending_ticket, company_id):
     values = pending_ticket.get("custom_fields") or {}
     labels = {}
-    for field in _get_ticket_intake_fields(company_id, pending_ticket.get("intent")):
+    for field in _get_ticket_intake_fields(company_id, pending_ticket.get("intent"), _ticket_intake_context(pending_ticket)):
         key = field.get("key")
         if key in values and key != "email" and field.get("type") != "email":
             labels[field.get("label") or key] = values[key]
     # Retain any values from older or removed field definitions.
     for key, value in values.items():
         if key not in {
-            field.get("key") for field in _get_ticket_intake_fields(company_id, pending_ticket.get("intent"))
+            field.get("key") for field in _get_ticket_intake_fields(company_id, pending_ticket.get("intent"), _ticket_intake_context(pending_ticket))
         }:
             labels[key] = value
     return labels
@@ -1588,13 +1756,39 @@ def _ask_for_ticket_field(state, history, user_message, pending_ticket, field):
 
 def _finish_ticket_creation(state, history, user_message, session_id, pending_ticket):
     """Reclassify the complete validated complaint before creating a ticket."""
+    # Fail closed: normal ticket creation requires explicit confirmation
+    # of a summary that has already been shown to the customer.
+    if not pending_ticket.get("summary_confirmed") and not state.get("_timeout_submission"):
+        summary = (
+            pending_ticket.get("issue_summary")
+            or pending_ticket.get("original_complaint")
+            or ""
+        ).strip()
+        if not summary:
+            summary = "We still need a clear description of the problem."
+        pending_ticket["issue_summary"] = summary
+        pending_ticket["step"] = "awaiting_anything_else"
+        reply = (
+            "Thank you. I have the key details. Is there anything else "
+            "you'd like our support team to know before I prepare the "
+            "summary? If not, reply NO."
+        )
+        return _save_and_return(
+            state, history, user_message, reply,
+            ticket_created=False,
+            awaiting_additional_details=True,
+            issue_summary=summary,
+            conversation_status="checking_for_additional_information",
+            response_source="ticket_anything_else_guard",
+        )
+
     email = pending_ticket.get("customer_email")
 
     # The first message can be vague (for example, "I have a problem with
     # my order"). Do not let that early prediction determine the final ticket
     # category. Reclassify using the customer's complete complaint and answers.
     classification_parts = [
-        pending_ticket.get("original_complaint", ""),
+        _ticket_intake_context(pending_ticket),
         *(pending_ticket.get("detail_messages") or []),
         pending_ticket.get("additional_details", ""),
     ]
@@ -1626,7 +1820,7 @@ def _finish_ticket_creation(state, history, user_message, session_id, pending_ti
                 state,
                 history,
                 user_message,
-                _domain_rejection_message(),
+                _domain_rejection_message(state.get("company_id")),
                 ticket_created=False,
                 conversation_status="out_of_domain",
                 response_source="company_domain_validation",
@@ -1655,12 +1849,19 @@ def _finish_ticket_creation(state, history, user_message, session_id, pending_ti
     # Normal conversations must collect every required field. On a validated
     # inactivity timeout, create the complaint with available information and
     # explicitly mark missing contact details for agent follow-up.
-    missing_field = (
-        None if state.get("_timeout_submission")
-        else _next_missing_ticket_field(
-            pending_ticket, state.get("company_id"), include_optional=True
+    missing_field = None
+    if not state.get("_timeout_submission"):
+        # Global contact fields (email, phone, etc.) are intentionally
+        # separate from investigation fields and must still be collected
+        # before a confirmed ticket is submitted.
+        missing_field = (
+            _next_missing_global_ticket_field(
+                pending_ticket, state.get("company_id")
+            )
+            or _next_missing_ticket_field(
+                pending_ticket, state.get("company_id"), include_optional=True
+            )
         )
-    )
     if missing_field:
         return _ask_for_ticket_field(state, history, user_message, pending_ticket, missing_field)
 
@@ -2297,63 +2498,48 @@ def chat(data: dict):
     pending_ticket = state.get("pending_ticket")
     current_step = (pending_ticket or {}).get("step", "additional_details")
 
-    # An explicit instruction to submit the pending ticket now is a
-    # submission decision, not another request for the same issue details.
-    # If no issue was supplied, create a clearly labelled human-follow-up
-    # ticket rather than inventing a complaint or looping indefinitely.
+    # An explicit request to raise a ticket is not consent to skip
+    # investigation or summary review. Keep the customer in the current step.
     if (
         pending_ticket
-        and pending_ticket.get("human_support_requested")
         and is_explicit_immediate_ticket_request(user_message)
         and current_step in {
-            "customer_email",
-            "human_support_issue_details",
-            "additional_details",
-            "awaiting_summary_confirmation",
+            "customer_email", "human_support_issue_details",
+            "additional_details", "awaiting_summary_confirmation",
         }
     ):
-        email = pending_ticket.get("customer_email") or state.get("customer_email")
-        if _ticket_email_required(state.get("company_id"), pending_ticket.get("intent")) and (not email or not valid_email(email)):
-            pending_ticket["step"] = "customer_email"
+        pending_ticket["human_support_requested"] = True
+        if current_step == "awaiting_summary_confirmation":
             return _save_and_return(
                 state, history, user_message,
-                "Absolutely. I can submit the human-support ticket now. "
-                "Please provide your email address so the team can contact you.",
+                "I can arrange human support. Please review the summary above "
+                "and reply YES if it is accurate, or NO if it needs corrections. "
+                "I won't create the ticket until you confirm it.",
                 ticket_created=False,
-                awaiting_email=True,
-                conversation_status="collecting_customer_email",
+                awaiting_summary_confirmation=True,
+                conversation_status="awaiting_summary_confirmation",
             )
-
-        pending_ticket["customer_email"] = email
-        state["customer_email"] = email
-        complaint = (
-            pending_ticket.get("issue_summary")
-            or pending_ticket.get("original_complaint")
-            or ""
-        ).strip()
-
-        if not complaint:
-            complaint = (
-                "Customer explicitly requested immediate human support "
-                "but did not provide issue details."
+        if not (
+            pending_ticket.get("original_complaint")
+            or pending_ticket.get("detail_messages")
+            or pending_ticket.get("additional_details")
+        ):
+            reply = (
+                "I can arrange human support. First, please describe the "
+                "product and the actual problem you're experiencing."
             )
-            pending_ticket["original_complaint"] = complaint
-            pending_ticket["issue_summary"] = complaint
-            pending_ticket["additional_details"] = (
-                "The customer repeatedly requested to speak with a human "
-                "and explicitly instructed the chatbot to raise a ticket "
-                "immediately. No underlying problem details were provided. "
-                "Please contact the customer to identify the issue."
+        else:
+            reply = (
+                "I can arrange human support. Before submitting anything, "
+                "I need enough detail to prepare an accurate summary. "
+                "What important detail about the problem have we not covered yet?"
             )
-            pending_ticket["skip_duplicate_check"] = True
-            pending_ticket["intent"] = pending_ticket.get("intent") or "general_enquiry"
-            pending_ticket["intervention"] = "HUMAN_ONLY"
-            pending_ticket["intervention_confidence"] = 1.0
-
-        pending_ticket["human_support_requested"] = True
-        pending_ticket["summary_confirmed"] = True
-        return _finish_ticket_creation(
-            state, history, user_message, session_id, pending_ticket
+        return _save_and_return(
+            state, history, user_message, reply,
+            ticket_created=False,
+            awaiting_additional_details=True,
+            conversation_status="collecting_additional_details",
+            response_source="human_support_request_requires_summary",
         )
 
     # --------------------------------------------
@@ -2363,7 +2549,7 @@ def chat(data: dict):
 
     if pending_ticket and current_step == "collecting_custom_fields":
         field_key = pending_ticket.get("current_intake_field")
-        field = next((item for item in _get_ticket_intake_fields(state.get("company_id"), pending_ticket.get("intent")) if item.get("key") == field_key), None)
+        field = next((item for item in _get_ticket_intake_fields(state.get("company_id"), pending_ticket.get("intent"), _ticket_intake_context(pending_ticket)) if item.get("key") == field_key), None)
         if not field:
             pending_ticket.pop("current_intake_field", None)
             pending_ticket["step"] = "additional_details"
@@ -2481,6 +2667,26 @@ def chat(data: dict):
         else:
             pending_ticket.setdefault("custom_fields", {})[field_key] = value
         pending_ticket.pop("current_intake_field", None)
+        if pending_ticket.get("intake_stage") == "investigation":
+            pending_ticket.pop("intake_stage", None)
+            pending_ticket["step"] = "additional_details"
+            followup = _first_investigation_question(
+                _ticket_intake_context(pending_ticket)
+            )
+            asked = pending_ticket.setdefault("asked_questions", [])
+            normalized_followup = " ".join(followup.casefold().split())
+            if not any(
+                " ".join(str(question).casefold().split()) == normalized_followup
+                for question in asked
+            ):
+                asked.append(followup)
+            return _save_and_return(
+                state, history, user_message, followup,
+                ticket_created=False,
+                awaiting_additional_details=True,
+                conversation_status="collecting_additional_details",
+                response_source="ticket_investigation_resumed_after_required_field",
+            )
         if pending_ticket.get("intake_stage") == "initial_contact":
             next_global_field = _next_missing_global_ticket_field(
                 pending_ticket, state.get("company_id")
@@ -2503,7 +2709,7 @@ def chat(data: dict):
                 if domain_decision == "OUT_OF_DOMAIN":
                     state.pop("pending_ticket", None)
                     return _save_and_return(
-                        state, history, user_message, _domain_rejection_message(),
+                        state, history, user_message, _domain_rejection_message(state.get("company_id")),
                         ticket_created=False,
                         conversation_status="out_of_domain",
                         response_source="company_domain_validation",
@@ -2533,7 +2739,8 @@ def chat(data: dict):
             pending_ticket["step"] = "human_support_issue_details"
             return _save_and_return(
                 state, history, user_message,
-                "Thanks. What happened with the product, order, or service?",
+                "What issue are you experiencing with the product, order, or service? "
+                "Please describe what you noticed and when it started.",
                 ticket_created=False,
                 awaiting_issue_details=True,
                 conversation_status="collecting_support_issue",
@@ -2541,6 +2748,62 @@ def chat(data: dict):
             )
         pending_ticket["step"] = "additional_details"
         return _finish_ticket_creation(state, history, user_message, session_id, pending_ticket)
+
+    if pending_ticket and current_step == "awaiting_anything_else":
+        choice = re.sub(r"\s+", " ", user_message.strip().lower()).strip(" .,!?")
+        no_more_details = choice in {
+            "no", "n", "nope", "nothing else", "nothing more",
+            "that's all", "that is all", "no that's all", "no, that's all",
+            "nothing", "nothing to add", "no additional details",
+            "that's it", "that is it", "all good",
+        }
+        affirmative_only = choice in {"yes", "y", "yes please", "sure", "of course"}
+        if affirmative_only:
+            return _save_and_return(
+                state, history, user_message,
+                "Of course. What else would you like our support team to know?",
+                ticket_created=False,
+                awaiting_additional_details=True,
+                conversation_status="checking_for_additional_information",
+                response_source="ticket_anything_else_followup",
+            )
+        if not no_more_details:
+            # Preserve the customer's final addition rather than discarding it
+            # or asking them to repeat the original complaint.
+            pending_ticket.setdefault("detail_messages", []).append(
+                user_message.strip()
+            )
+            pending_ticket["additional_details"] = "\n".join(
+                pending_ticket["detail_messages"]
+            )
+            current_summary = (
+                pending_ticket.get("issue_summary")
+                or pending_ticket.get("original_complaint")
+                or ""
+            ).strip()
+            pending_ticket["issue_summary"] = (
+                current_summary + "\nAdditional information: "
+                + user_message.strip()
+            ).strip()
+        summary = (
+            pending_ticket.get("issue_summary")
+            or pending_ticket.get("original_complaint")
+            or ""
+        ).strip()
+        pending_ticket["issue_summary"] = summary
+        pending_ticket["step"] = "awaiting_summary_confirmation"
+        return _save_and_return(
+            state, history, user_message,
+            "Thank you. Here is the summary of your support issue:\n\n"
+            + summary
+            + "\n\nIs this summary accurate? Please reply YES to confirm "
+            "or NO if you would like to make corrections.",
+            ticket_created=False,
+            awaiting_summary_confirmation=True,
+            issue_summary=summary,
+            conversation_status="awaiting_summary_confirmation",
+            response_source="ticket_summary_review",
+        )
 
     if current_step == "awaiting_summary_confirmation":
         choice = user_message.strip().lower()
@@ -2696,7 +2959,7 @@ def chat(data: dict):
             state["human_escalation_count"] = escalation_count
 
             email = pending_ticket.get("customer_email") or state.get("customer_email")
-            if _ticket_email_required(state.get("company_id"), pending_ticket.get("intent")) and (not email or not valid_email(email)):
+            if _ticket_email_required(state.get("company_id"), pending_ticket.get("intent"), _ticket_intake_context(pending_ticket)) and (not email or not valid_email(email)):
                 pending_ticket["step"] = "customer_email"
                 state["human_escalation_count"] = min(escalation_count, 2)
                 return _save_and_return(
@@ -2711,33 +2974,29 @@ def chat(data: dict):
             state["customer_email"] = email
 
             if escalation_count >= 3:
-                issue = (
-                    pending_ticket.get("issue_summary")
-                    or pending_ticket.get("original_complaint")
-                    or ""
-                ).strip()
-                if not issue:
-                    issue = (
-                        "Customer repeatedly requested human support but did not provide "
-                        "specific issue details. Human support team follow-up is required."
-                    )
-                    pending_ticket["original_complaint"] = issue
-                    pending_ticket["issue_summary"] = issue
-
+                # Mark the handoff as human-only, but keep the normal issue
+                # investigation and explicit summary confirmation safeguards.
                 pending_ticket["human_support_requested"] = True
-                pending_ticket["summary_confirmed"] = True
-                pending_ticket["skip_duplicate_check"] = True
                 pending_ticket["intervention"] = "HUMAN_ONLY"
                 pending_ticket["intervention_confidence"] = 1.0
-                pending_ticket["intent"] = pending_ticket.get("intent") or "general_enquiry"
-                return _finish_ticket_creation(
-                    state, history, user_message, session_id, pending_ticket
+                state["human_escalation_triggered"] = True
+                reply = (
+                    "I understand that you want a member of our team to help. "
+                    "I'll prepare this for human support. First, what happened "
+                    "with the product or service, and what would you like the "
+                    "team to help resolve?"
                 )
-
-            reply = (
-                "Of course. I can arrange that. Could you briefly describe "
-                "what you need help with so the team knows how best to assist?"
-            )
+            elif escalation_count == 2:
+                reply = (
+                    "I can help arrange human support. To make sure the right "
+                    "person can assist, could you describe the problem you're "
+                    "experiencing?"
+                )
+            else:
+                reply = (
+                    "Of course. What happened with the product, order, or "
+                    "service? I'll use that to prepare the support request."
+                )
             return _save_and_return(
                 state, history, user_message, reply,
                 ticket_created=False,
@@ -2767,7 +3026,7 @@ def chat(data: dict):
         if domain_decision == "OUT_OF_DOMAIN":
             state.pop("pending_ticket", None)
             return _save_and_return(
-                state, history, user_message, _domain_rejection_message(),
+                state, history, user_message, _domain_rejection_message(state.get("company_id")),
                 ticket_created=False,
                 conversation_status="out_of_domain",
                 response_source="company_domain_validation",
@@ -2823,7 +3082,7 @@ def chat(data: dict):
                     pending_ticket["step"] = "additional_details"
                     return _save_and_return(
                         state, history, user_message,
-                        _domain_rejection_message() + "\n\nYour original issue is unchanged.",
+                        _domain_rejection_message(state.get("company_id")) + "\n\nYour original issue is unchanged.",
                         ticket_created=False,
                         conversation_status="new_issue_out_of_domain",
                     )
@@ -2891,7 +3150,7 @@ def chat(data: dict):
                 pending_ticket["step"] = "additional_details"
                 return _save_and_return(
                     state, history, user_message,
-                    _domain_rejection_message() + "\n\nYour original issue is unchanged.",
+                    _domain_rejection_message(state.get("company_id")) + "\n\nYour original issue is unchanged.",
                     ticket_created=False,
                     conversation_status="new_issue_out_of_domain",
                 )
@@ -2911,6 +3170,71 @@ def chat(data: dict):
             "issue_summary",
             pending_ticket.get("original_complaint") or "",
         )
+
+        # If the previous assistant turn explicitly requested an order
+        # identifier, treat the customer's next identifier-like reply as
+        # that field. Do not send an order number through intent/domain
+        # classification: it is an answer to the pending question, not a
+        # new complaint or a new conversation.
+        last_assistant_for_order_id = next(
+            (
+                str(item.get("content") or "")
+                for item in reversed(history)
+                if item.get("role") == "assistant"
+            ),
+            "",
+        )
+        order_id_was_requested = bool(re.search(
+            r"\b(order\s*(?:id|number|no\.?|reference)|"
+            r"share your order|provide your order)\b",
+            last_assistant_for_order_id,
+            re.IGNORECASE,
+        ))
+        normalized_order_id = user_message.strip()
+        looks_like_order_id = bool(re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9_/-]{4,49}",
+            normalized_order_id,
+        )) and bool(re.search(r"\d", normalized_order_id))
+        if (
+            current_step == "additional_details"
+            and order_id_was_requested
+            and looks_like_order_id
+        ):
+            custom_fields = pending_ticket.setdefault("custom_fields", {})
+            custom_fields["order_number"] = normalized_order_id
+            custom_fields["order_id"] = normalized_order_id
+            pending_ticket["order_number"] = normalized_order_id
+            pending_ticket["detail_messages"].append(
+                "Order number: " + normalized_order_id
+            )
+            pending_ticket["additional_details"] = "\n".join(
+                pending_ticket["detail_messages"]
+            )
+            pending_ticket["last_collected_field"] = "order_number"
+            original = (
+                pending_ticket.get("original_complaint") or ""
+            ).lower()
+            if re.search(r"\b(damaged|broken|cracked|shattered)\b", original):
+                next_prompt = (
+                    "Thank you. I've noted the order number. Was the laptop "
+                    "already damaged when the package arrived, and was the "
+                    "outer packaging damaged as well?"
+                )
+            else:
+                next_prompt = (
+                    "Thank you. I've noted the order number. Could you tell "
+                    "me what has happened with the delivery—for example, "
+                    "whether it is delayed, marked delivered but missing, "
+                    "or has not been dispatched?"
+                )
+            return _save_and_return(
+                state, history, user_message, next_prompt,
+                ticket_created=False,
+                awaiting_additional_details=True,
+                conversation_status="collecting_additional_details",
+                response_source="ticket_order_identifier_collected",
+            )
+
         # Count explicit requests for a human while gathering ticket details.
         # The third request triggers ticket creation instead of another loop.
         if current_step == "additional_details" and semantic_human_request:
@@ -2920,7 +3244,7 @@ def chat(data: dict):
             state["human_support_issue_pending"] = True
 
             email = pending_ticket.get("customer_email") or state.get("customer_email")
-            if _ticket_email_required(state.get("company_id"), pending_ticket.get("intent")) and (not email or not valid_email(email)):
+            if _ticket_email_required(state.get("company_id"), pending_ticket.get("intent"), _ticket_intake_context(pending_ticket)) and (not email or not valid_email(email)):
                 pending_ticket["step"] = "customer_email"
                 state["human_escalation_count"] = min(escalation_count, 2)
                 return _save_and_return(
@@ -2935,55 +3259,57 @@ def chat(data: dict):
             state["customer_email"] = email
 
             if escalation_count >= 3:
-                issue = (
-                    pending_ticket.get("issue_summary")
-                    or pending_ticket.get("original_complaint")
-                    or ""
-                ).strip()
-
-                if not issue:
-                    issue = (
-                        "Customer repeatedly requested human support but did not provide specific issue details."
-                    )
-                    pending_ticket["original_complaint"] = issue
-                    pending_ticket["issue_summary"] = issue
-                else:
-                    existing_details = (
-                        pending_ticket.get("additional_details") or ""
-                    ).strip()
-                    handoff_note = (
-                        "Customer repeatedly requested human support and asked "
-                        "to be connected to an agent. Please follow up directly."
-                    )
-                    pending_ticket["additional_details"] = (
-                        existing_details + "\n\n" + handoff_note
-                        if existing_details else handoff_note
-                    )
-
+                # The third explicit request confirms the customer's preference
+                # for human support. Keep the issue open for investigation and
+                # summary confirmation; do not reveal the internal threshold.
                 pending_ticket["human_support_requested"] = True
-                pending_ticket["summary_confirmed"] = True
-                pending_ticket["skip_duplicate_check"] = True
                 pending_ticket["intervention"] = "HUMAN_ONLY"
                 pending_ticket["intervention_confidence"] = 1.0
-                pending_ticket["intent"] = (
-                    pending_ticket.get("intent") or "general_enquiry"
-                )
-
-                return _finish_ticket_creation(
-                    state, history, user_message, session_id, pending_ticket
-                )
-
-            # Keep the internal escalation threshold invisible to the customer.
-            # Guide the conversation naturally toward the information the agent needs.
-            if escalation_count == 1:
+                state["human_escalation_triggered"] = True
+                try:
+                    handoff_question = generate_llm_response(
+                        customer_message=user_message,
+                        intent="customer_issue",
+                        context=(
+                            "The customer has explicitly reiterated that they "
+                            "want human support. Confirm that the request will "
+                            "be prepared for the human support team. Then ask "
+                            "exactly ONE new, specific diagnostic question that "
+                            "will help the team investigate the existing issue. "
+                            "Use the original complaint, collected details, and "
+                            "questions already asked. Do not repeat any earlier "
+                            "question, do not ask the customer to explain the "
+                            "whole issue again, and do not mention counts or "
+                            "internal escalation rules. Do not claim a ticket "
+                            "has already been created.\n"
+                            f"Original complaint: {pending_ticket.get('original_complaint', '')}\n"
+                            f"Collected details: {pending_ticket.get('additional_details', '')}\n"
+                            f"Questions already asked: {pending_ticket.get('asked_questions', [])}"
+                        ),
+                        conversation_history=history,
+                        company_id=state.get("company_id"),
+                        knowledge_type="ticket",
+                    )
+                    reply = (handoff_question or "").strip()
+                    if not reply or "?" not in reply:
+                        raise ValueError("No useful diagnostic question returned")
+                except Exception as exc:
+                    print(f"Human handoff follow-up generation failed: {exc}")
+                    reply = (
+                        "I'll prepare this for our human support team. "
+                        "What did you notice immediately before the problem "
+                        "started, and has anything changed since then?"
+                    )
+                pending_ticket.setdefault("asked_questions", []).append(reply)
+            elif escalation_count == 2:
                 reply = (
-                    "Of course. Could you briefly tell me what's happening? "
-                    "That will help our support team understand how to assist you."
+                    "I can help arrange that. What is the main difficulty "
+                    "you're experiencing with the product or service?"
                 )
             else:
                 reply = (
-                    "Certainly. I can help with that. What problem are you "
-                    "experiencing, and when did it start?"
+                    "Of course. I can help prepare a request for our support "
+                    "team. What happened with the product or service?"
                 )
             return _save_and_return(
                 state, history, user_message, reply,
@@ -3046,6 +3372,56 @@ def chat(data: dict):
                 ),
             }
        
+
+        # Validate the interpreted issue details before continuing the
+        # investigation. Skip NEW_ISSUE so the separate-issue workflow can
+        # validate it independently without discarding the active ticket.
+        if (
+            current_step == "additional_details"
+            and semantic_category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE"}
+            and interpretation.get("action") != "NEW_ISSUE"
+            and interpretation.get("action") not in {
+                "GREETING", "SIDE_QUESTION", "PAUSE", "CANCEL"
+            }
+        ):
+            domain_parts = [
+                str(pending_ticket.get("original_complaint") or "").strip(),
+                str(pending_ticket.get("additional_details") or "").strip(),
+                user_message.strip(),
+            ]
+            domain_text = "\n".join(part for part in domain_parts if part)
+            domain_result = _check_company_domain(
+                domain_text, history, state.get("company_id")
+            )
+            domain_decision = domain_result.get("decision", "UNCERTAIN")
+            print(
+                "ONGOING TICKET DOMAIN VALIDATION:",
+                domain_decision,
+                domain_result.get("reason", ""),
+            )
+
+            if domain_decision == "OUT_OF_DOMAIN":
+                state.pop("pending_ticket", None)
+                state.pop("human_support_issue_pending", None)
+                state.pop("human_escalation_count", None)
+                state["issue_messages"] = []
+                state["last_customer_complaint"] = ""
+                return _save_and_return(
+                    state, history, user_message, _domain_rejection_message(state.get("company_id")),
+                    ticket_created=False,
+                    conversation_status="out_of_domain",
+                    response_source="company_domain_validation",
+                )
+
+            if domain_decision == "UNCERTAIN":
+                return _save_and_return(
+                    state, history, user_message,
+                    "Before I continue, could you identify the exact product or service involved and confirm whether the issue concerns an order or service from this company?",
+                    ticket_created=False,
+                    awaiting_additional_details=True,
+                    conversation_status="domain_clarification_required",
+                    response_source="company_domain_validation",
+                )
 
         print(
             "TICKET INVESTIGATION RESULT:",
@@ -3263,7 +3639,7 @@ def chat(data: dict):
                 interpretation["relevant_details"] = user_message.strip()
                 interpretation["issue_summary"] = (
                     pending_ticket.get("issue_summary")
-                    or pending_ticket.get("original_complaint", "")
+                    or _ticket_intake_context(pending_ticket)
                 )
                 interpretation["needs_clarification"] = False
                 interpretation["clarification_question"] = ""
@@ -3318,6 +3694,39 @@ def chat(data: dict):
             relevant_detail = (
                 interpretation.get("relevant_details") or ""
             ).strip()
+
+            # A statement that the customer has already explained the issue is
+            # not a new fact. Keep the case open and ask for one useful detail.
+            repeated_explanation = bool(re.search(
+                r"\b(i\s+)?(already\s+)?(told|said|explained)\s+(you|u)\b"
+                r"|\b(i\s+)?(have|already)\s+(told|explained)\s+you\b"
+                r"|\byou\s+already\s+(know|have\s+that)\b",
+                user_message,
+                re.IGNORECASE,
+            ))
+            if repeated_explanation:
+                follow_up = (
+                    interpretation.get("next_question")
+                    or interpretation.get("clarification_question")
+                    or ""
+                ).strip()
+                if not follow_up or follow_up.casefold() in {
+                    "could you briefly explain what happened?",
+                    "could you tell me more?",
+                    "please provide more details.",
+                }:
+                    follow_up = (
+                        "I understand, and you don't need to repeat the same explanation. "
+                        "What is one important detail that would help us verify the issue "
+                        "—for example, what was shown on your order confirmation?"
+                    )
+                return _save_and_return(
+                    state, history, user_message, follow_up,
+                    ticket_created=False,
+                    awaiting_additional_details=True,
+                    conversation_status="collecting_additional_details",
+                    response_source="ticket_investigation",
+                )
 
             contradictions = interpretation.get(
                 "contradictions", []
@@ -3397,6 +3806,20 @@ def chat(data: dict):
                 if new_summary:
                     pending_ticket["issue_summary"] = new_summary
 
+                # Purchase context can emerge after the initial contact
+                # fields have already been collected. Re-check required fields
+                # on each new detail and request newly relevant order IDs now.
+                newly_relevant_field = _next_missing_ticket_field(
+                    pending_ticket, state.get("company_id"),
+                    include_optional=False,
+                )
+                if newly_relevant_field:
+                    pending_ticket["intake_stage"] = "investigation"
+                    return _ask_for_ticket_field(
+                        state, history, user_message, pending_ticket,
+                        newly_relevant_field,
+                    )
+
                 pending_ticket["missing_information"] = (
                     missing_information
                 )
@@ -3404,7 +3827,121 @@ def chat(data: dict):
                     interpretation.get("information_complete") is True
                 )
 
-                                    # Prefer a new follow-up question that has not been asked before.
+                # Do not let a broad symptom such as "the laptop is not
+                # working" count as a complete investigation. Require one
+                # observable behaviour before summary review.
+                generic_symptom_only = bool(re.search(
+                    r"\b(?:not working|doesn't work|does not work|"
+                    r"isn't working|is not functioning|not functioning|"
+                    r"is broken|has a problem|has an issue)\b",
+                    relevant_detail,
+                    re.IGNORECASE,
+                )) and not bool(re.search(
+                    r"\b(?:when i|when we|when it|after|because|"
+                    r"screen|display|error|message|code|turn on|power|"
+                    r"charge|charging|battery|sound|noise|overheat|"
+                    r"freeze|freezes|crash|crashes|restart|restarts|"
+                    r"shut down|shutdown|flicker|flickering|"
+                    r"connect|connection|network|wifi|wi-fi|"
+                    r"slow|minutes|seconds|light|blinking)\b",
+                    relevant_detail,
+                    re.IGNORECASE,
+                ))
+                if generic_symptom_only:
+                    pending_ticket["information_complete"] = False
+                    missing_information = [
+                        "the observable behaviour or symptom"
+                    ]
+                    next_question = (
+                        "What happens when you try to use the laptop? "
+                        "For example, does it fail to turn on, show an error, "
+                        "or do something else?"
+                    )
+                    pending_ticket["missing_information"] = missing_information
+                    interpretation["next_question"] = next_question
+
+                # A model number is product identification, not a useful
+                # investigation detail. Ask about the actual damage or symptom.
+                model_only_detail = bool(re.fullmatch(
+                    r"(?:the\s+)?(?:laptop\s+)?model\s+[a-z0-9][a-z0-9-]*",
+                    relevant_detail.strip(),
+                    re.IGNORECASE,
+                ))
+                if model_only_detail:
+                    pending_ticket["information_complete"] = False
+                    missing_information = [
+                        "the exact damage and whether the laptop powers on"
+                    ]
+                    next_question = (
+                        "Thanks, I've noted the model. You mentioned the laptop "
+                        "is broken into two pieces. Which parts are damaged—for "
+                        "example, the screen, hinge, or casing—and does it still power on?"
+                    )
+                    pending_ticket["missing_information"] = missing_information
+                    interpretation["next_question"] = next_question
+
+                # A severe physical-damage complaint needs enough concrete
+                # facts to be actionable. A bare "it is damaged" answer must
+                # not trigger a premature summary.
+                full_damage_context = " ".join([
+                    str(pending_ticket.get("original_complaint") or ""),
+                    str(pending_ticket.get("additional_details") or ""),
+                ]).lower()
+                severe_breakage = bool(re.search(
+                    r"broken\s+into\s+(?:two|2)|broken\s+in\s+half|"
+                    r"split\s+into\s+(?:two|2)\s+pieces|snapped\s+in\s+two",
+                    full_damage_context,
+                ))
+                if severe_breakage:
+                    details_text = str(pending_ticket.get("additional_details") or "")
+                    has_component_detail = bool(re.search(
+                        r"\b(screen|display|hinge|casing|body|keyboard|lid|base|"
+                        r"frame|left|right|top|bottom|separated|detached|pieces?)\b",
+                        details_text, re.IGNORECASE,
+                    ))
+                    has_power_or_usability_detail = bool(re.search(
+                        r"\b(power|turn on|switch on|boot|start|usable|working|"
+                        r"not working|cannot use|can't use|won't turn)\b",
+                        details_text, re.IGNORECASE,
+                    ))
+                    has_delivery_condition = bool(re.search(
+                        r"\b(arrived\s+(?:damaged|like this|that way)|"
+                        r"damaged\s+when\s+(?:it\s+)?(?:arrived|delivered|received)|"
+                        r"received\s+(?:it\s+)?(?:damaged|like this)|"
+                        r"delivered\s+(?:it\s+)?(?:damaged|like this)|"
+                        r"damage\s+happened\s+after|after\s+(?:i\s+)?received|"
+                        r"after\s+delivery|outer\s+box|packaging\s+was|"
+                        r"box\s+was\s+(?:damaged|crushed|broken))\b",
+                        details_text, re.IGNORECASE,
+                    ))
+                    if not (has_component_detail and has_power_or_usability_detail):
+                        pending_ticket["information_complete"] = False
+                        missing_information = [
+                            "which components are physically separated and whether the laptop is usable"
+                        ]
+                        interpretation["next_question"] = (
+                            "I understand it is badly damaged. Which parts are damaged, "
+                            "and does it still power on?"
+                        )
+                    elif not has_delivery_condition:
+                        pending_ticket["information_complete"] = False
+                        missing_information = [
+                            "whether the damage was present when the laptop was delivered"
+                        ]
+                        interpretation["next_question"] = (
+                            "Was the laptop already in this condition when it was "
+                            "delivered, or did the damage happen after you received it?"
+                        )
+                    pending_ticket["missing_information"] = missing_information
+                    # Severe-damage and other backend safeguards may replace
+                    # the model's next question. Refresh the local variable
+                    # before choosing the response, or the generic LLM reply
+                    # path can override the targeted diagnostic question.
+                    next_question = (
+                        interpretation.get("next_question") or ""
+                    ).strip()
+
+                # Prefer a new follow-up question that has not been asked before.
                 asked_questions = pending_ticket.setdefault("asked_questions", [])
 
                 if pending_ticket["information_complete"]:
@@ -3434,7 +3971,7 @@ def chat(data: dict):
                         state["last_customer_complaint"] = ""
                         return _save_and_return(
                             state, history, user_message,
-                            _domain_rejection_message(),
+                            _domain_rejection_message(state.get("company_id")),
                             ticket_created=False,
                             conversation_status="out_of_domain",
                             response_source="company_domain_validation",
@@ -3449,10 +3986,41 @@ def chat(data: dict):
                             conversation_status="domain_clarification_required",
                             response_source="company_domain_validation",
                         )
-                    reply = (
-                        "Thank you for sharing these details. I have gathered "
-                        "the information needed to prepare a support summary. "
-                        "When you are ready, I can present it for your review."
+                    # Collect required category-specific information (such as
+                    # an order number for delivery complaints) before summary
+                    # review, rather than asking for it after the customer says YES.
+                    missing_required_field = (
+                        _next_missing_global_ticket_field(
+                            pending_ticket, state.get("company_id")
+                        )
+                        or _next_missing_ticket_field(
+                            pending_ticket, state.get("company_id"),
+                            include_optional=False,
+                        )
+                    )
+                    if missing_required_field:
+                        return _ask_for_ticket_field(
+                            state, history, user_message, pending_ticket,
+                            missing_required_field,
+                        )
+
+                    summary = (
+                        pending_ticket.get("issue_summary")
+                        or pending_ticket.get("original_complaint")
+                        or ""
+                    ).strip()
+                    pending_ticket["issue_summary"] = summary
+                    pending_ticket["step"] = "awaiting_anything_else"
+                    return _save_and_return(
+                        state, history, user_message,
+                        "Thank you. I have the key details. Is there anything else "
+                        "you'd like our support team to know before I prepare the "
+                        "summary? If not, reply NO.",
+                        ticket_created=False,
+                        awaiting_additional_details=True,
+                        issue_summary=summary,
+                        conversation_status="checking_for_additional_information",
+                        response_source="ticket_anything_else_check",
                     )
                 elif next_question:
                     normalized_question = " ".join(next_question.lower().split())
@@ -3525,6 +4093,14 @@ def chat(data: dict):
                             "that is still missing, or let me know when you would like "
                             "to review the support summary."
                         )
+
+                if "?" in reply:
+                    normalized_reply = " ".join(reply.casefold().split())
+                    if not any(
+                        " ".join(str(question).casefold().split()) == normalized_reply
+                        for question in asked_questions
+                    ):
+                        asked_questions.append(reply)
 
                 return _save_and_return(
                     state,
@@ -3738,6 +4314,40 @@ def chat(data: dict):
                     ticket_created=False,
                     awaiting_complaint=True,
                     conversation_status="collecting_complaint",
+                )
+
+            # A completion signal cannot replace the investigation. At least
+            # one additional customer-provided fact must be collected after the
+            # initial complaint before the customer can review a summary.
+            if not pending_ticket.get("detail_messages"):
+                missing = interpretation.get("missing_information") or []
+                follow_up = (
+                    interpretation.get("next_question")
+                    or interpretation.get("clarification_question")
+                    or ""
+                ).strip()
+                if not follow_up and missing:
+                    follow_up = (
+                        "To help the support team investigate, could you share "
+                        + str(missing[0]).strip().rstrip(" .?")
+                        + "?"
+                    )
+                if not follow_up or follow_up.casefold() in {
+                    "could you briefly explain what happened?",
+                    "could you tell me more?",
+                    "please provide more details.",
+                }:
+                    follow_up = _first_investigation_question(
+                        pending_ticket.get("original_complaint")
+                    )
+                pending_ticket["information_complete"] = False
+                pending_ticket["missing_information"] = missing
+                return _save_and_return(
+                    state, history, user_message, follow_up,
+                    ticket_created=False,
+                    awaiting_additional_details=True,
+                    conversation_status="collecting_additional_details",
+                    response_source="ticket_investigation",
                 )
 
             # Never allow an early "I'm done" to bypass essential
@@ -4017,7 +4627,7 @@ def chat(data: dict):
                 state["issue_messages"] = []
                 state["last_customer_complaint"] = ""
                 reply = (
-                    _domain_rejection_message()
+                    _domain_rejection_message(state.get("company_id"))
                     if decision == "OUT_OF_DOMAIN"
                     else
                     "I couldn't verify how this issue relates to our services. "
@@ -4201,6 +4811,11 @@ def chat(data: dict):
         first_uncertain
         or first_intent == "CUSTOMER_SUPPORT"
         or state.get("human_escalation_count", 0) > 0
+        # An open support clarification is a stateful conversation. A reply
+        # such as "I have ordered a laptop" may look like a business enquiry
+        # to the standalone classifier, but must still be interpreted with
+        # the prior support question and conversation history.
+        or state.get("awaiting_issue_details", False)
     )
 
     if turn_result is not None:
@@ -4261,6 +4876,173 @@ def chat(data: dict):
         print("POLICY QUESTION ROUTING OVERRIDE: Ticket KB; no ticket intake")
 
 
+    # Continue an open clarification using the semantic model's assessment.
+    # Keep the full conversation context; do not guess the product or issue type.
+    if state.get("awaiting_issue_details") and not state.get("pending_ticket"):
+        state.setdefault("issue_messages", [])
+        if user_message.strip() and (
+            not state["issue_messages"]
+            or state["issue_messages"][-1] != user_message.strip()
+        ):
+            state["issue_messages"].append(user_message.strip())
+        state["issue_messages"] = state["issue_messages"][-8:]
+
+        if semantic_category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE"}:
+            # Only an explicit semantic sufficiency decision advances to
+            # domain validation. Missing output remains in clarification.
+            if not turn_result or turn_result.get("needs_clarification") is not False:
+                clarification = str(
+                    (turn_result or {}).get("clarification_question") or ""
+                ).strip()
+                if not clarification:
+                    clarification = (
+                        "Thanks for explaining. What is going wrong, or what "
+                        "would you like help with?"
+                    )
+                return _save_and_return(
+                    state, history, user_message, clarification,
+                    ticket_created=False,
+                    awaiting_issue_details=True,
+                    conversation_status="clarifying_support_issue",
+                    response_source="semantic_issue_clarification",
+                )
+
+            state.pop("awaiting_issue_details", None)
+            category = "CUSTOMER_ISSUE"
+        else:
+            # Keep the open clarification if a contextual answer is temporarily
+            # labelled as a product/general enquiry; never start ticket intake.
+            clarification = str(
+                (turn_result or {}).get("clarification_question") or ""
+            ).strip()
+            if not clarification:
+                try:
+                    clarification = generate_llm_response(
+                        customer_message=user_message,
+                        intent="general_enquiry",
+                        context=(
+                            "The customer is answering a question about what "
+                            "help they need. Continue clarifying their actual "
+                            "need using the full conversation. Do not assume a "
+                            "product or industry, and do not start ticket intake. "
+                            "Ask one concise follow-up if the need is unclear."
+                        ),
+                        conversation_history=history,
+                        company_id=state.get("company_id"),
+                        knowledge_type="general",
+                    )
+                    clarification = (clarification or "").strip()
+                except Exception as exc:
+                    print(f"Open support clarification response failed: {exc}")
+                    clarification = ""
+            if not clarification:
+                clarification = (
+                    "Thanks for explaining. What is going wrong with the "
+                    "product or service you mentioned?"
+                )
+            return _save_and_return(
+                state, history, user_message, clarification,
+                ticket_created=False,
+                awaiting_issue_details=True,
+                conversation_status="clarifying_support_issue",
+                response_source="semantic_issue_clarification",
+            )
+
+    # Validate company scope before asking for more complaint details.
+    # A genuine but incomplete issue can still be outside this company's
+    # configured domain; do not let semantic clarification bypass that gate.
+    if (
+        turn_result
+        and turn_result.get("needs_clarification") is not False
+        and semantic_category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE"}
+        and not state.get("pending_ticket")
+        and not state.get("awaiting_issue_details")
+    ):
+        domain_result = _check_company_domain(
+            user_message, history, state.get("company_id")
+        )
+        domain_decision = domain_result.get("decision", "UNCERTAIN")
+        print(
+            "PRE-CLARIFICATION COMPANY DOMAIN DECISION:",
+            domain_decision,
+            domain_result.get("reason", ""),
+        )
+        if domain_decision == "OUT_OF_DOMAIN":
+            state["issue_messages"] = []
+            state.pop("awaiting_issue_details", None)
+            return _save_and_return(
+                state, history, user_message,
+                _domain_rejection_message(state.get("company_id")),
+                ticket_created=False,
+                conversation_status="out_of_domain",
+                response_source="company_domain_validation",
+            )
+        if domain_decision == "UNCERTAIN":
+            state["awaiting_issue_details"] = True
+            state["issue_messages"] = [user_message.strip()] if user_message.strip() else []
+            return _save_and_return(
+                state, history, user_message,
+                "Before I can guide you, could you identify the product or service involved, explain what is going wrong, and how it relates to this company?",
+                ticket_created=False,
+                awaiting_issue_details=True,
+                conversation_status="domain_clarification_required",
+                response_source="company_domain_validation",
+            )
+
+    # Let the conversation-understanding model decide whether the customer
+    # has described a real issue or needs a clarifying question. Do not infer
+    # complaint state from hardcoded phrase/keyword lists.
+    if (
+        turn_result
+        and turn_result.get("needs_clarification") is not False
+        and semantic_category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE", "UNCERTAIN"}
+        and not state.get("pending_ticket")
+        and not state.get("purchase_context_active")
+    ):
+        clarification = str(
+            turn_result.get("clarification_question") or ""
+        ).strip()
+        if not clarification:
+            try:
+                clarification = generate_llm_response(
+                    customer_message=user_message,
+                    intent="general_enquiry",
+                    context=(
+                        "The customer has not yet provided enough information "
+                        "to establish a support complaint. Ask one concise, "
+                        "natural follow-up that directly clarifies the subject "
+                        "they mentioned. Do not assume an industry, product "
+                        "category, or failure type. Do not ask for contact details "
+                        "or imply that a ticket has been opened."
+                    ),
+                    conversation_history=history,
+                    company_id=state.get("company_id"),
+                    knowledge_type="general",
+                )
+                clarification = (clarification or "").strip()
+            except Exception as exc:
+                print(f"Semantic clarification generation failed: {exc}")
+                clarification = ""
+        if not clarification:
+            clarification = (
+                "Could you explain what happened and what you need help "
+                "resolving? I won't start a support request until I understand "
+                "the issue."
+            )
+        if clarification:
+            state["awaiting_issue_details"] = True
+            state.setdefault("issue_messages", [])
+            if user_message.strip():
+                state["issue_messages"].append(user_message.strip())
+            state["issue_messages"] = state["issue_messages"][-8:]
+            return _save_and_return(
+                state, history, user_message, clarification,
+                ticket_created=False,
+                awaiting_issue_details=True,
+                conversation_status="clarifying_support_issue",
+                response_source="semantic_issue_clarification",
+            )
+
     # The universal classifier decides the conversation route. This optional
     # domain-neutral subtype model only enriches genuine business enquiries.
     business_intent_result = None
@@ -4286,6 +5068,19 @@ def chat(data: dict):
     # keyword heuristic. It preserves the purchase context without opening
     # complaint intake until the customer explains what help is needed.
     if category == "PURCHASE_CONTEXT":
+        # Keep purchase details across turns. A later short message such as
+        # "it is broken" must be interpreted together with the product/order
+        # the customer has just identified.
+        if not state.get("purchase_context_active"):
+            state["purchase_context_messages"] = []
+        state["purchase_context_active"] = True
+        if user_message.strip():
+            state.setdefault("purchase_context_messages", []).append(
+                user_message.strip()
+            )
+        state["purchase_context_messages"] = state[
+            "purchase_context_messages"
+        ][-6:]
         return _save_and_return(
             state,
             history,
@@ -4317,89 +5112,8 @@ def chat(data: dict):
         category = "CUSTOMER_ISSUE"
         print("ORDER FULFILMENT COMPLAINT OVERRIDE: ticket intake required")
 
-    # A support intent is not automatically a sufficiently described complaint.
-    # Keep vague statements in normal conversation until the customer explains
-    # what actually happened; only then begin email collection.
-    normalized_issue_message = re.sub(
-        r"\s+", " ", user_message.lower()
-    ).strip(" .,!?")
-    generic_issue_statements = {
-        "i have some issue",
-        "i have somme issue",
-        "i have somme issues",
-        "i have somme problem",
-        "i have somme problems",
-        "i have an issue",
-        "i have some issues",
-        "i have a problem",
-        "i have some problem",
-        "i need help",
-        "i need some help",
-        "need help",
-        "need some help",
-        "i want help",
-        "i want some help",
-        "can you help me",
-        "could you help me",
-        "please help me",
-        "help me",
-        "there is an issue",
-        "there is a problem",
-        "i am facing an issue",
-        "i am facing a problem",
-        "facing some issue",
-        "facing a problem",
-        "some issue",
-        "some problem",
-        "an issue",
-        "a problem",
-    }
-    topic_only_statement = bool(re.match(
-        r"^(?:(?:it|this|that) is )?(?:just )?(?:related to|about|regarding) "
-        r"(?:the )?[a-z][a-z /&-]{1,40}$",
-        normalized_issue_message,
-    ))
+    # Complaint sufficiency is determined by semantic clarification above.
 
-    if (
-        category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE"}
-        and (
-            normalized_issue_message in generic_issue_statements
-            or normalized_issue_message in {
-                "i have some help",
-                "i need assistance",
-                "i need some assistance",
-                "i require help",
-                "i require some help",
-                "i have some problems",
-                "i have problems",
-                "i have a few problems",
-                "i am having problems",
-                "i am having some problems",
-                "i have trouble",
-            }
-            or topic_only_statement
-        )
-    ):
-        # A vague opening is not yet a validated complaint. Keep it in
-        # conversational clarification: do not ask for contact details,
-        # create pending-ticket state, or run domain validation yet.
-        state.setdefault("issue_messages", [])
-        if user_message.strip() and user_message.strip() not in state["issue_messages"]:
-            state["issue_messages"].append(user_message.strip())
-        state["issue_messages"] = state["issue_messages"][-8:]
-        print("VAGUE SUPPORT OPENING: asking for the actual problem before intake")
-        return _save_and_return(
-            state, history, user_message,
-            "Of course. What happened? Please describe the problem you're experiencing with the product, order, or service, and I'll check how I can help.",
-            ticket_created=False,
-            awaiting_issue_details=True,
-            conversation_status="clarifying_support_issue",
-            response_source="vague_issue_clarification",
-        )
-
-    # ------------------------------------------------
-
-    # ------------------------------------------------
     # HUMAN SUPPORT REQUEST
     # ------------------------------------------------
 
@@ -4449,7 +5163,38 @@ def chat(data: dict):
                 conversation_status="collecting_support_issue",
             )
 
-        if _ticket_email_required(state.get("company_id"), pending_ticket.get("intent")) and (not email or not valid_email(email)):
+        # Establish company scope before requesting or retaining contact details.
+        domain_result = _check_company_domain(
+            complaint, history, state.get("company_id")
+        )
+        domain_decision = domain_result.get("decision", "UNCERTAIN")
+        print(
+            "HUMAN SUPPORT DOMAIN DECISION:",
+            domain_decision,
+            domain_result.get("reason", ""),
+        )
+        if domain_decision == "OUT_OF_DOMAIN":
+            state.pop("pending_ticket", None)
+            state.pop("human_support_issue_pending", None)
+            return _save_and_return(
+                state, history, user_message, _domain_rejection_message(state.get("company_id")),
+                ticket_created=False,
+                conversation_status="out_of_domain",
+                response_source="company_domain_validation",
+            )
+        if domain_decision == "UNCERTAIN":
+            pending_ticket["step"] = "human_support_issue_details"
+            state["pending_ticket"] = pending_ticket
+            return _save_and_return(
+                state, history, user_message,
+                "Before I arrange support, could you identify the product or service involved and confirm whether it relates to this company?",
+                ticket_created=False,
+                awaiting_issue_details=True,
+                conversation_status="domain_clarification_required",
+                response_source="company_domain_validation",
+            )
+
+        if _ticket_email_required(state.get("company_id"), pending_ticket.get("intent"), _ticket_intake_context(pending_ticket)) and (not email or not valid_email(email)):
             pending_ticket["step"] = "customer_email"
             state["pending_ticket"] = pending_ticket
             return _save_and_return(
@@ -4462,28 +5207,6 @@ def chat(data: dict):
 
         pending_ticket["customer_email"] = email
         state["customer_email"] = email
-
-        domain_result = _check_company_domain(
-            complaint, history, state.get("company_id")
-        )
-        domain_decision = domain_result.get("decision", "UNCERTAIN")
-        if domain_decision == "OUT_OF_DOMAIN":
-            return _save_and_return(
-                state, history, user_message, _domain_rejection_message(),
-                ticket_created=False,
-                conversation_status="out_of_domain",
-                response_source="company_domain_validation",
-            )
-        if domain_decision == "UNCERTAIN":
-            pending_ticket["step"] = "human_support_issue_details"
-            state["pending_ticket"] = pending_ticket
-            return _save_and_return(
-                state, history, user_message,
-                "I can arrange human support. Please explain how this issue relates to this company's products or services.",
-                ticket_created=False,
-                awaiting_issue_details=True,
-                conversation_status="domain_clarification_required",
-            )
 
         try:
             intent_result, intervention_result = _classify_issue(complaint)
@@ -4589,7 +5312,25 @@ def chat(data: dict):
     
     print("FRESH COMPLAINT BRANCH TRACE:", state_key, "pending:", (state.get("pending_ticket") or {}).get("step"))
     if category in {"CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE"} and not state.get("pending_ticket"):
-        if category == "CUSTOMER_ISSUE" or not state.get("issue_messages"):
+        prevalidated_complaint = state.get("domain_validated_complaint")
+        purchase_context = (
+            state.pop("purchase_context_messages", [])
+            if state.pop("purchase_context_active", False)
+            else []
+        )
+        if prevalidated_complaint:
+            # Keep the exact conversation that passed domain validation so
+            # the next stage does not silently discard it or revalidate a
+            # shorter, different message.
+            state["issue_messages"] = [prevalidated_complaint]
+        elif purchase_context:
+            # A complaint such as "it is broken" is incomplete on its own.
+            # Validate it with the immediately preceding purchase context.
+            state["issue_messages"] = purchase_context + [user_message]
+        elif state.get("issue_messages") and state.get("issue_messages")[-1] == user_message.strip():
+            # The semantic clarification flow already appended this turn.
+            pass
+        elif category == "CUSTOMER_ISSUE" or not state.get("issue_messages"):
             state["issue_messages"] = [user_message]
         else:
             state["issue_messages"].append(user_message)
@@ -4609,25 +5350,42 @@ def chat(data: dict):
         # Continue through domain and intent analysis before asking for
         # whichever contact fields this company has configured.
 
-        domain_result = _check_company_domain(issue_text, history, state.get("company_id"))
+        if state.pop("domain_validated_complaint", None) == issue_text:
+            domain_result = {
+                "decision": "IN_DOMAIN",
+                "reason": "The complete clarification was already validated.",
+            }
+        else:
+            domain_result = _check_company_domain(
+                issue_text, history, state.get("company_id")
+            )
         domain_decision = domain_result.get("decision", "UNCERTAIN")
         print("COMPANY DOMAIN DECISION:", domain_decision, domain_result.get("reason", ""))
 
         if domain_decision != "IN_DOMAIN":
-            state["issue_messages"] = []
+            state.pop("pending_ticket", None)
             state["last_customer_complaint"] = ""
-
-            reply = (
-                _domain_rejection_message()
-                if domain_decision == "OUT_OF_DOMAIN"
-                else "Was this an order placed with our company? If so, which product "
-                     "did you order, and what went wrong?"
-            )
+            if domain_decision == "OUT_OF_DOMAIN":
+                state["issue_messages"] = []
+                state.pop("awaiting_issue_details", None)
+                reply = _domain_rejection_message(state.get("company_id"))
+                status = "out_of_domain"
+            else:
+                # A fresh, vague complaint must get a neutral clarification.
+                # Do not assume this is a wrong-item/order problem: that
+                # question belongs only to conversations that actually mention
+                # receiving a different item.
+                state["awaiting_issue_details"] = True
+                reply = (
+                    "I can help check that. Could you identify the exact "
+                    "product or service involved and explain what went wrong?"
+                )
+                status = "domain_clarification_required"
             return _save_and_return(
                 state, history, user_message, reply,
                 ticket_created=False,
-                conversation_status="out_of_domain" if domain_decision == "OUT_OF_DOMAIN"
-                else "domain_clarification_required",
+                awaiting_issue_details=(domain_decision != "OUT_OF_DOMAIN"),
+                conversation_status=status,
                 response_source="company_domain_validation",
             )
 
@@ -4690,7 +5448,7 @@ def chat(data: dict):
             state.pop("pending_ticket", None)
 
             reply = (
-                _domain_rejection_message()
+                _domain_rejection_message(state.get("company_id"))
                 if domain_decision == "OUT_OF_DOMAIN"
                 else "I couldn't confirm that this issue relates to the company's services. "
                      "Please explain how it connects to the company's website, products, "
