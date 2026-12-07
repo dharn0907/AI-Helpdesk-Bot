@@ -1347,8 +1347,13 @@ def _first_investigation_question(
         "'tell me more' wording. Do not ask what went wrong if the customer has "
         "already explained the failure. Identify only the most important missing "
         "fact. Avoid repeating any question already asked or information already "
-        "provided. Do not request passwords, OTPs, recovery codes, or other secrets. "
-        "Do not claim a ticket has been created."
+        "provided. The chatbot is embedded in the active company's website: when "
+        "the issue concerns login/account access and no different third-party "
+        "service is explicitly named, assume the active company's website account. "
+        "Do not ask which website, device, app, service, or account type they mean, "
+        "and never invent a 'service account' concept. Ask what error or behaviour "
+        "occurs during sign-in. Do not request passwords, OTPs, recovery codes, "
+        "or other secrets. Do not claim a ticket has been created."
     )
     try:
         question = generate_llm_response(
