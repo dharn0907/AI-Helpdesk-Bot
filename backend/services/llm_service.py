@@ -617,6 +617,15 @@ LATEST CUSTOMER MESSAGE:
 
     confidence = max(0.0, min(1.0, confidence))
 
+    needs_clarification = result.get("needs_clarification")
+    if not isinstance(needs_clarification, bool):
+        # Missing or malformed model output must fail safely. A support
+        # category without an explicit sufficiency decision is not evidence
+        # that the customer has described an actionable complaint.
+        needs_clarification = category in {
+            "CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE", "UNCERTAIN"
+        }
+
     return {
 
         "category": category,
@@ -627,11 +636,7 @@ LATEST CUSTOMER MESSAGE:
 
         "issue_summary": str(result.get("issue_summary", "")),
 
-        "needs_clarification": bool(
-
-            result.get("needs_clarification", False)
-
-        ),
+        "needs_clarification": needs_clarification,
 
         "clarification_question": str(
 
