@@ -1478,10 +1478,18 @@ def _start_ticket_collection(
     # complaint intent is known. This includes category-specific fields
     # (for example, an order number for Delivery / Shipping), not just
     # global contact fields.
-    first_required_field = _next_missing_ticket_field(
-        state["pending_ticket"],
-        state.get("company_id"),
-        include_optional=False,
+    # Collect company-wide contact fields before asking any diagnostic
+    # questions. This makes the first support response request the configured
+    # email/phone/contact field immediately after a genuine issue is recognized.
+    first_required_field = (
+        _next_missing_global_ticket_field(
+            state["pending_ticket"], state.get("company_id")
+        )
+        or _next_missing_ticket_field(
+            state["pending_ticket"],
+            state.get("company_id"),
+            include_optional=False,
+        )
     )
     if first_required_field:
         state["pending_ticket"]["intake_stage"] = "initial_contact"
