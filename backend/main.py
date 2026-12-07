@@ -5210,7 +5210,11 @@ def chat(data: dict):
             state["pending_ticket"] = pending_ticket
             return _save_and_return(
                 state, history, user_message,
-                "Before I arrange support, could you identify the product or service involved and confirm whether it relates to this company?",
+                _company_scope_clarification_question(
+                    pending_ticket.get("original_complaint") or user_message,
+                    conversation_history=history,
+                    company_id=state.get("company_id"),
+                ),
                 ticket_created=False,
                 awaiting_issue_details=True,
                 conversation_status="domain_clarification_required",
@@ -5480,9 +5484,11 @@ def chat(data: dict):
             reply = (
                 _domain_rejection_message(state.get("company_id"))
                 if domain_decision == "OUT_OF_DOMAIN"
-                else "I couldn't confirm that this issue relates to the company's services. "
-                     "Please explain how it connects to the company's website, products, "
-                     "or services before I can continue."
+                else _company_scope_clarification_question(
+                    issue_text,
+                    conversation_history=history,
+                    company_id=state.get("company_id"),
+                )
             )
             return _save_and_return(
                 state, history, user_message, reply,
