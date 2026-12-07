@@ -95,6 +95,7 @@ def save_chat_session_exchange(
     customer_email,
     user_message,
     bot_reply,
+    session_factory=None,
 ):
     """Persist every exchange in a private session transcript, separate from ticket analytics."""
 
@@ -104,7 +105,7 @@ def save_chat_session_exchange(
 
     from database.models import ChatSessionTranscript, ChatSessionMessage
 
-    db = SessionLocal()
+    db = (session_factory or SessionLocal)()
     try:
         transcript = (
             db.query(ChatSessionTranscript)
@@ -153,7 +154,7 @@ def save_chat_session_exchange(
         db.close()
 
 
-def get_chat_session_history(session_id, company_id, chatbot_id):
+def get_chat_session_history(session_id, company_id, chatbot_id, session_factory=None):
     """Return the full chronological transcript for exactly one chat session."""
 
     from database.models import ChatSessionTranscript, ChatSessionMessage
@@ -161,7 +162,7 @@ def get_chat_session_history(session_id, company_id, chatbot_id):
     if not session_id or not company_id or not chatbot_id:
         return []
 
-    db = SessionLocal()
+    db = (session_factory or SessionLocal)()
     try:
         transcript = db.query(ChatSessionTranscript).filter(
             ChatSessionTranscript.session_id == session_id,
