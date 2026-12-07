@@ -904,11 +904,11 @@ def valid_phone(phone):
 
 
 def save_history(history, user_message, reply):
-    """Append the exchange, excluding temporary Zep context, and retain 20 messages."""
+    """Append the exchange while keeping the complete current-session transcript."""
     history = [item for item in history if not item.get("zep_memory")]
     history.append({"role": "user", "content": user_message})
     history.append({"role": "assistant", "content": reply})
-    return history[-20:]
+    return history
 
 def get_ticket_category(intent):
     """Map every trained complaint intent to a stable ticket category.
@@ -1048,72 +1048,27 @@ def wants_human_support(message):
 
 
 def _save_and_return(state, history, user_message, reply, **payload):
-    """Save chat history and persist only successfully created ticket conversations."""
+    """Persist every exchange so the complete current chat survives refreshes."""
 
     state["history"] = save_history(history, user_message, reply)
 
-    ticket_buffer = state.get("ticket_conversation_buffer", [])
+    # The transcript is session data, not ticket-only analytics. Persist every
+    # exchange immediately; pending ticket workflow state remains separately
+    # persisted by _persist_pending_ticket_state.
+    try:
+        save_conversation_exchange(
+            session_id=state.get("session_id"),
+            company_id=state.get("company_id"),
+            chatbot_id=state.get("chatbot_id"),
+            customer_id=state.get("customer_id"),
+            customer_email=state.get("customer_email"),
+            user_message="" if state.pop("_timeout_submission", False) else user_message,
+            bot_reply=reply,
+        )
+    except Exception as exc:
+        print(f"CONVERSATION TRANSCRIPT SAVE ERROR: {exc}")
 
-    if state.get("pending_ticket"):
-        if state.pop("_timeout_submission", False):
-            ticket_buffer.append({
-                "user_message": "",
-                "bot_reply": reply,
-            })
-        else:
-            ticket_buffer.append({
-                "user_message": user_message,
-                "bot_reply": reply,
-            })
-        state["ticket_conversation_buffer"] = ticket_buffer
-
-    elif payload.get("response_source") == "agent_approved_resolution":
-        # Approved-solution conversations are useful customer interactions even
-        # when they do not result in a ticket; retain their transcript as well.
-        try:
-            save_conversation_exchange(
-                session_id=state.get("session_id"),
-                company_id=state.get("company_id"),
-                chatbot_id=state.get("chatbot_id"),
-                customer_id=state.get("customer_id"),
-                customer_email=state.get("customer_email"),
-                user_message=user_message,
-                bot_reply=reply,
-            )
-        except Exception as exc:
-            print(f"APPROVED SOLUTION CONVERSATION LOG ERROR: {exc}")
-
-    elif payload.get("ticket_created") is True:
-        if state.pop("_timeout_submission", False):
-            ticket_buffer.append({
-                "user_message": "",
-                "bot_reply": reply,
-            })
-        else:
-            ticket_buffer.append({
-                "user_message": user_message,
-                "bot_reply": reply,
-            })
-
-        try:
-            for exchange in ticket_buffer:
-                save_conversation_exchange(
-                    session_id=state.get("session_id"),
-                    company_id=state.get("company_id"),
-                    chatbot_id=state.get("chatbot_id"),
-                    customer_id=state.get("customer_id"),
-                    customer_email=state.get("customer_email"),
-                    user_message=exchange["user_message"],
-                    bot_reply=exchange["bot_reply"],
-                )
-        except Exception as exc:
-            print(f"CONVERSATION LOG ERROR: {exc}")
-        finally:
-            state.pop("ticket_conversation_buffer", None)
-
-    else:
-        state.pop("ticket_conversation_buffer", None)
-
+    state.pop("ticket_conversation_buffer", None)
     _persist_pending_ticket_state(state)
 
     thread_uuid = state.get("zep_thread_uuid")
@@ -2003,7 +1958,7 @@ def _finish_ticket_creation(state, history, user_message, session_id, pending_ti
 
 @app.get("/chat/resume")
 def resume_ticket_conversation(session_id: str, bot_public_id: str):
-    """Return only a still-pending ticket conversation for widget restoration."""
+    """Restore the complete transcript for this chat session only."""
     db = SessionLocal()
     try:
         from database.models import Chatbot
@@ -2013,43 +1968,47 @@ def resume_ticket_conversation(session_id: str, bot_public_id: str):
         ).first()
         if not chatbot:
             return {"messages": []}
+
+        conversation = db.query(Conversation).filter(
+            Conversation.company_id == chatbot.organization_id,
+            Conversation.chatbot_id == chatbot.id,
+            Conversation.session_id == session_id,
+        ).first()
+        if conversation:
+            saved_messages = db.query(ConversationMessage).filter(
+                ConversationMessage.conversation_id == conversation.id
+            ).order_by(
+                ConversationMessage.timestamp.asc(),
+                ConversationMessage.id.asc(),
+            ).all()
+            if saved_messages:
+                return {
+                    "messages": [
+                        {
+                            "sender": "user" if item.sender == "customer" else "bot",
+                            "text": item.content,
+                        }
+                        for item in saved_messages
+                    ]
+                }
+
+        # Backward compatibility for a pending ticket created before full
+        # transcript persistence was enabled.
         pending = db.query(PendingTicketConversation).filter(
             PendingTicketConversation.company_id == chatbot.organization_id,
             PendingTicketConversation.chatbot_id == chatbot.id,
             PendingTicketConversation.session_id == session_id,
             PendingTicketConversation.status.in_(["active", "awaiting_confirmation"]),
         ).first()
-        if pending and isinstance(pending.state_data, dict):
-            history = pending.state_data.get("history") or []
-            messages = [
+        history = (pending.state_data or {}).get("history", []) if pending else []
+        return {
+            "messages": [
                 {
                     "sender": "user" if item.get("role") == "user" else "bot",
                     "text": item.get("content", ""),
                 }
                 for item in history
                 if item.get("role") in {"user", "assistant"} and item.get("content")
-            ]
-            return {"messages": messages}
-
-        # If inactivity already submitted the ticket, restore the saved
-        # ticket-raising transcript including the generated ticket number.
-        conversation = db.query(Conversation).filter(
-            Conversation.company_id == chatbot.organization_id,
-            Conversation.chatbot_id == chatbot.id,
-            Conversation.session_id == session_id,
-        ).order_by(Conversation.last_activity.desc()).first()
-        if not conversation:
-            return {"messages": []}
-        saved_messages = db.query(ConversationMessage).filter(
-            ConversationMessage.conversation_id == conversation.id
-        ).order_by(ConversationMessage.timestamp.asc()).all()
-        return {
-            "messages": [
-                {
-                    "sender": "user" if item.sender == "customer" else "bot",
-                    "text": item.content,
-                }
-                for item in saved_messages
             ]
         }
     finally:
@@ -2152,7 +2111,35 @@ def chat(data: dict):
     finally:
         restore_db.close()
     print("CHAT STATE TRACE:", state_key, "pending:", (state.get("pending_ticket") or {}).get("step"), "state_id:", id(state))
-    history = state.setdefault("history", [])
+    history = state.get("history")
+    if not history:
+        transcript_db = SessionLocal()
+        try:
+            saved_conversation = transcript_db.query(Conversation).filter(
+                Conversation.company_id == company_id,
+                Conversation.chatbot_id == chatbot_id,
+                Conversation.session_id == session_id,
+            ).first()
+            if saved_conversation:
+                saved_messages = transcript_db.query(ConversationMessage).filter(
+                    ConversationMessage.conversation_id == saved_conversation.id
+                ).order_by(
+                    ConversationMessage.timestamp.asc(),
+                    ConversationMessage.id.asc(),
+                ).all()
+                history = [
+                    {
+                        "role": "user" if item.sender == "customer" else "assistant",
+                        "content": item.content,
+                    }
+                    for item in saved_messages
+                    if item.sender in {"customer", "bot"}
+                ]
+        finally:
+            transcript_db.close()
+    if history is None:
+        history = []
+    state["history"] = history
 
     state["session_id"] = session_id
     state["company_id"] = company_id
