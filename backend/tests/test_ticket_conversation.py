@@ -144,6 +144,34 @@ class TicketConversationTests(unittest.TestCase):
             "bot_public_id": self.bot_public_id,
         })
 
+    @patch("main._classify_issue", return_value=(
+        {"intent": "REFUND_REQUEST", "confidence": 0.95},
+        {"intervention": "AI_ASSISTED_HUMAN_REQUIRED", "confidence": 0.9},
+    ))
+    @patch("main.classify_first_level_intent", return_value={
+        "intent": "CUSTOMER_SUPPORT",
+        "confidence": 0.4,
+        "margin": 0.0,
+        "uncertain": True,
+    })
+    def test_explicit_refund_request_enters_support_intake(
+        self, _mock_first_level, _mock_issue
+    ):
+        state = main.conversation_states[self.session_id]
+        state.pop("pending_ticket", None)
+        state.pop("awaiting_issue_details", None)
+        state.pop("issue_messages", None)
+
+        result = self.send_message("I need refund")
+
+        self.assertIn("pending_ticket", state)
+        self.assertIn("refund", state["pending_ticket"]["original_complaint"].lower())
+        self.assertNotEqual(
+            result["conversation_status"],
+            "clarifying_support_issue",
+        )
+        self.assertFalse(result["ticket_created"])
+
     @patch("main._classify_issue")
     def test_purchase_context_is_preserved_when_next_turn_reports_damage(
         self, mock_classify_issue
