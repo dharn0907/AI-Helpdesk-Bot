@@ -4677,7 +4677,11 @@ def chat(data: dict):
             return _start_ticket_collection(
                 state, history, user_message, complaint,
                 intent, intervention, confidence,
-                _first_investigation_question(complaint),
+                _first_investigation_question(
+                    complaint,
+                    conversation_history=history,
+                    company_id=state.get("company_id"),
+                ),
             )
 
         normalized_email_turn = re.sub(
@@ -5249,7 +5253,11 @@ def chat(data: dict):
             intent_result["intent"],
             intervention_result["intervention"],
             intervention_result["confidence"],
-            _first_investigation_question(complaint),
+            _first_investigation_question(
+                    complaint,
+                    conversation_history=history,
+                    company_id=state.get("company_id"),
+                ),
         )
 
     # STEP 5: NORMAL CHAT AND BUSINESS ENQUIRIES
