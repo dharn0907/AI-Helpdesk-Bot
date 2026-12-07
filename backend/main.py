@@ -4964,6 +4964,12 @@ def chat(data: dict):
             except Exception as exc:
                 print(f"Semantic clarification generation failed: {exc}")
                 clarification = ""
+        if not clarification:
+            clarification = (
+                "Could you explain what happened and what you need help "
+                "resolving? I won't start a support request until I understand "
+                "the issue."
+            )
         if clarification:
             state["awaiting_issue_details"] = True
             state.setdefault("issue_messages", [])
