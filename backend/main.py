@@ -4860,8 +4860,7 @@ def chat(data: dict):
         r"\\b(?:i|we)\\s+(?:need|want|would like|wish to get|want to get)\\s+(?:a\\s+)?refund\\b|"
         r"\\brefund\\s+(?:my|the)\\s+(?:order|purchase|payment)\\b|"
         r"\\bplease\\s+refund\\b",
-        normalized_customer_turn if "normalized_customer_turn" in locals()
-        else re.sub(r"\\s+", " ", user_message.lower()).strip(),
+        re.sub(r"\\s+", " ", user_message.lower()).strip(),
     ))
     if explicit_refund_request:
         category = "CUSTOMER_ISSUE"
