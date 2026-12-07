@@ -1042,7 +1042,7 @@ class TicketConversationTests(unittest.TestCase):
                 "I ordered a product but received another",
             ],
         )
-        self.assertIn("which electronics product", third["reply"].lower())
+        self.assertIn("exact product or service", third["reply"].lower())
         self.assertFalse(third["ticket_created"])
         self.assertNotIn("pending_ticket", state)
         self.assertEqual(mock_domain.call_count, 1)
