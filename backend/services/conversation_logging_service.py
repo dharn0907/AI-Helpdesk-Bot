@@ -85,3 +85,104 @@ def save_conversation_exchange(
 
     finally:
         db.close()
+
+
+def save_chat_session_exchange(
+    session_id,
+    company_id,
+    chatbot_id,
+    customer_id,
+    customer_email,
+    user_message,
+    bot_reply,
+):
+    """Persist every exchange in a private session transcript, separate from ticket analytics."""
+
+    if not session_id or not company_id or not chatbot_id:
+        print("CHAT TRANSCRIPT: Missing session/company/chatbot ID.")
+        return
+
+    from database.models import ChatSessionTranscript, ChatSessionMessage
+
+    db = SessionLocal()
+    try:
+        transcript = (
+            db.query(ChatSessionTranscript)
+            .filter(
+                ChatSessionTranscript.session_id == session_id,
+                ChatSessionTranscript.company_id == company_id,
+                ChatSessionTranscript.chatbot_id == chatbot_id,
+            )
+            .first()
+        )
+        if not transcript:
+            transcript = ChatSessionTranscript(
+                session_id=session_id,
+                company_id=company_id,
+                chatbot_id=chatbot_id,
+                customer_id=customer_id,
+                customer_email=customer_email,
+            )
+            db.add(transcript)
+            db.flush()
+        else:
+            if customer_id:
+                transcript.customer_id = customer_id
+            if customer_email:
+                transcript.customer_email = customer_email
+
+        if user_message:
+            db.add(ChatSessionMessage(
+                transcript_id=transcript.id,
+                sender="customer",
+                content=str(user_message),
+            ))
+        if bot_reply:
+            db.add(ChatSessionMessage(
+                transcript_id=transcript.id,
+                sender="bot",
+                content=str(bot_reply),
+            ))
+
+        transcript.last_activity = func.now()
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"CHAT TRANSCRIPT SAVE ERROR: {exc}")
+    finally:
+        db.close()
+
+
+def get_chat_session_history(session_id, company_id, chatbot_id):
+    """Return the full chronological transcript for exactly one chat session."""
+
+    from database.models import ChatSessionTranscript, ChatSessionMessage
+
+    if not session_id or not company_id or not chatbot_id:
+        return []
+
+    db = SessionLocal()
+    try:
+        transcript = db.query(ChatSessionTranscript).filter(
+            ChatSessionTranscript.session_id == session_id,
+            ChatSessionTranscript.company_id == company_id,
+            ChatSessionTranscript.chatbot_id == chatbot_id,
+        ).first()
+        if not transcript:
+            return []
+
+        messages = db.query(ChatSessionMessage).filter(
+            ChatSessionMessage.transcript_id == transcript.id,
+        ).order_by(
+            ChatSessionMessage.timestamp.asc(),
+            ChatSessionMessage.id.asc(),
+        ).all()
+        return [
+            {
+                "sender": "user" if item.sender == "customer" else "bot",
+                "text": item.content,
+            }
+            for item in messages
+        ]
+    finally:
+        db.close()
