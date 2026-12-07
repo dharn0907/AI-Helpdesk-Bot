@@ -1539,7 +1539,25 @@ def _ticket_intake_context(pending_ticket):
         pending_ticket.get("additional_details") or "",
         *(pending_ticket.get("detail_messages") or []),
     ]
-    return " ".join(str(part).strip() for part in parts if str(part).strip())
+    complaint = " ".join(
+        str(part).strip() for part in parts if str(part).strip()
+    )
+    # Include values collected through company-configured intake fields in the
+    # same case context sent to the investigation LLM. In particular, an order
+    # number supplied during a required-field pause must remain visible when
+    # the investigation resumes.
+    custom_fields = pending_ticket.get("custom_fields") or {}
+    if custom_fields:
+        collected = "\n".join(
+            f"{key}: {value}"
+            for key, value in custom_fields.items()
+            if value is not None and str(value).strip()
+        )
+        if collected:
+            complaint += (
+                "\n\nConfigured customer information:\n" + collected
+            )
+    return complaint
 
 
 def _get_ticket_intake_fields(company_id, intent, complaint=""):
