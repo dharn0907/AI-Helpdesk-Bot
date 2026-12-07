@@ -185,5 +185,8 @@ def get_chat_session_history(session_id, company_id, chatbot_id, session_factory
             }
             for item in messages
         ]
+    except Exception as exc:
+        print(f"CHAT TRANSCRIPT LOAD ERROR: {exc}")
+        return []
     finally:
         db.close()
