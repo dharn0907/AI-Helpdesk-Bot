@@ -4852,6 +4852,28 @@ def chat(data: dict):
             "GENERAL_QUERY": "GENERAL_QUESTION",
         }.get(first_intent, "UNCERTAIN")
 
+    # A direct request to receive a refund is an actionable support request,
+    # not a request for generic refund-policy information. The semantic model
+    # can label short turns such as "I need refund" as UNCERTAIN; preserve the
+    # customer's explicit requested outcome and enter complaint intake.
+    explicit_refund_request = bool(re.search(
+        r"\\b(?:i|we)\\s+(?:need|want|would like|wish to get|want to get)\\s+(?:a\\s+)?refund\\b|"
+        r"\\brefund\\s+(?:my|the)\\s+(?:order|purchase|payment)\\b|"
+        r"\\bplease\\s+refund\\b",
+        normalized_customer_turn if "normalized_customer_turn" in locals()
+        else re.sub(r"\\s+", " ", user_message.lower()).strip(),
+    ))
+    if explicit_refund_request:
+        category = "CUSTOMER_ISSUE"
+        semantic_category = "CUSTOMER_ISSUE"
+        turn_result = {
+            **(turn_result or {}),
+            "category": "CUSTOMER_ISSUE",
+            "needs_clarification": False,
+            "clarification_question": "",
+        }
+        print("EXPLICIT REFUND REQUEST OVERRIDE: support intake")
+
     # Policy/eligibility questions are informational, not ticket requests.
     # Route their factual lookup to the Ticket KB without starting intake.
     normalized_customer_turn = re.sub(r"\s+", " ", user_message.lower()).strip()
@@ -4912,9 +4934,21 @@ def chat(data: dict):
         else:
             # Keep the open clarification if a contextual answer is temporarily
             # labelled as a product/general enquiry; never start ticket intake.
-            clarification = str(
-                (turn_result or {}).get("clarification_question") or ""
-            ).strip()
+            prior_issue_context = " ".join(
+                str(item) for item in state.get("issue_messages", [])
+            ).lower()
+            if re.search(r"\\brefund\\b", prior_issue_context):
+                purchase_detail = user_message.strip()
+                clarification = (
+                    f"Thanks, you mentioned purchasing {purchase_detail}. "
+                    "You also requested a refund. What is the reason you would "
+                    "like the refund (for example, a damaged product, a fault, "
+                    "or another problem)?"
+                )
+            else:
+                clarification = str(
+                    (turn_result or {}).get("clarification_question") or ""
+                ).strip()
             if not clarification:
                 try:
                     clarification = generate_llm_response(
