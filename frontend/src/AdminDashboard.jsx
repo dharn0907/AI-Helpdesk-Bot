@@ -193,7 +193,7 @@ export default function AdminDashboard({ onBack, session, chatbot, activeSection
   };
 
   const addIntakeField = (scope, categoryIndex = -1) => {
-    const field = { key: `custom_field_${Date.now().toString(36)}`, label: "New information", type: "text", required: true, prompt: "Could you provide this information?" };
+    const field = { key: `custom_field_${Date.now().toString(36)}`, label: "New information", type: "text", required: true, prompt: "" };
     setTicketIntake(current => {
       if (scope === "global") return { ...current, global_fields: [...current.global_fields, field] };
       const categories = [...current.categories];
@@ -254,17 +254,20 @@ export default function AdminDashboard({ onBack, session, chatbot, activeSection
   const removeIntakeCategory = (index) => setTicketIntake(current => ({ ...current, categories: current.categories.filter((_, i) => i !== index) }));
 
   const renderIntakeFieldEditor = (field, index, scope, categoryIndex = -1) => (
-    <div key={field.key || index} style={{ display: "grid", gridTemplateColumns: "1fr 1fr 130px auto", gap: 8, alignItems: "center", padding: 10, border: "1px solid #e5e7eb", borderRadius: 8, marginTop: 8 }}>
-      <input value={field.label || ""} onChange={e => updateIntakeField(scope, index, "label", e.target.value, categoryIndex)} placeholder="Field label" style={{ ...inputStyle, margin: 0 }} />
-      <input value={field.prompt || ""} onChange={e => updateIntakeField(scope, index, "prompt", e.target.value, categoryIndex)} placeholder="Question the bot asks" style={{ ...inputStyle, margin: 0 }} />
-      <select value={field.type || "text"} onChange={e => updateIntakeField(scope, index, "type", e.target.value, categoryIndex)} style={{ ...inputStyle, margin: 0 }}>
-        {["text", "textarea", "email", "phone", "number", "date", "select"].map(type => <option key={type} value={type}>{type}</option>)}
+    <div key={field.key || index} style={{ display: "grid", gridTemplateColumns: "minmax(150px, 1fr) minmax(220px, 1.5fr) 150px auto", gap: 8, alignItems: "center", padding: 12, border: "1px solid #e5e7eb", borderRadius: 8, marginTop: 8 }}>
+      <input aria-label="Information to collect" value={field.label || ""} onChange={e => updateIntakeField(scope, index, "label", e.target.value, categoryIndex)} placeholder="What information? (e.g. UPI ID)" style={{ ...inputStyle, margin: 0 }} />
+      <input aria-label="Question guidance" value={field.prompt || ""} onChange={e => updateIntakeField(scope, index, "prompt", e.target.value, categoryIndex)} placeholder="What should we ask? (optional)" style={{ ...inputStyle, margin: 0 }} />
+      <select aria-label="Answer type" value={field.type || "text"} onChange={e => updateIntakeField(scope, index, "type", e.target.value, categoryIndex)} style={{ ...inputStyle, margin: 0 }}>
+        {[["text", "Short answer"], ["textarea", "Long answer"], ["email", "Email address"], ["phone", "Phone number"], ["number", "Number"], ["date", "Date"], ["select", "Dropdown"]].map(([type, label]) => <option key={type} value={type}>{label}</option>)}
       </select>
       <button type="button" onClick={() => removeIntakeField(scope, index, categoryIndex)} style={{ border: "1px solid #dc2626", color: "#dc2626", background: "white", borderRadius: 6, padding: "8px 10px" }}>Remove</button>
+      <div style={{ gridColumn: "1 / -1", color: "#6b7280", fontSize: 12 }}>
+        Enter the information name and, optionally, a rough example of what to ask. The chatbot will rewrite it as a polite, professional question.
+      </div>
       <label style={{ gridColumn: "1 / -1", display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
-        <input type="checkbox" checked={Boolean(field.required)} onChange={e => updateIntakeField(scope, index, "required", e.target.checked, categoryIndex)} /> Required <span style={{ color: "#6b7280" }}>Field key: {field.key} · Changing the type updates its key and suggested question.</span>
+        <input type="checkbox" checked={Boolean(field.required)} onChange={e => updateIntakeField(scope, index, "required", e.target.checked, categoryIndex)} /> Required
       </label>
-      {field.type === "select" && <input value={(field.options || []).join(", ")} onChange={e => updateIntakeField(scope, index, "options", e.target.value.split(",").map(v => v.trim()).filter(Boolean), categoryIndex)} placeholder="Dropdown options, comma separated" style={{ ...inputStyle, gridColumn: "1 / -1", margin: 0 }} />}
+      {field.type === "select" && <input value={(field.options || []).join(", ")} onChange={e => updateIntakeField(scope, index, "options", e.target.value.split(",").map(v => v.trim()).filter(Boolean), categoryIndex)} placeholder="Dropdown choices, separated by commas" style={{ ...inputStyle, gridColumn: "1 / -1", margin: 0 }} />}
     </div>
   );
 
@@ -1025,7 +1028,7 @@ export default function AdminDashboard({ onBack, session, chatbot, activeSection
             </section>
             <section style={{ background: "#ffffff", border: "1px solid #e5e7eb", borderRadius: 10, padding: 20, marginBottom: 18 }} id="workspace-ticket-intake">
               <h2 style={{ fontSize: 19, marginTop: 0 }}>Ticket Information Builder</h2>
-              <p style={{ color: "#6b7280", fontSize: 13 }}>Choose what this company's chatbot collects for every ticket and for individual categories. Required fields must be provided. Optional fields are asked conversationally but customers can reply SKIP. Email is not mandatory unless you add it as a required field.</p>
+              <p style={{ color: "#6b7280", fontSize: 13 }}>Choose the information your chatbot should collect for every ticket or for specific issue categories. Mark a field as required when the customer must provide it. Email is only required when you add it here.</p>
               <h3>Information for every ticket</h3>
               {ticketIntake.global_fields.map((field, index) => renderIntakeFieldEditor(field, index, "global"))}
               <button type="button" onClick={() => addIntakeField("global")} style={{ ...buttonStyle, marginTop: 10 }}>+ Add global field</button>
