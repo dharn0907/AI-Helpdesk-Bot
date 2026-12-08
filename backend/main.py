@@ -1821,7 +1821,7 @@ def _professionalize_ticket_field_question(field):
             f"Field label: {label}\nField type: {field_type}\n"
             f"Administrator's wording (guidance only, not text to copy): {raw_prompt}"
         )
-        polished = extract_response_text(response.content).strip().strip('"\\'')
+        polished = extract_response_text(response.content).strip().strip('"').strip("'")
         if polished and len(polished) <= 240 and not polished.lower().startswith(("as an ai", "here is")):
             return polished if polished.endswith(("?", ".", "!")) else polished + "?"
     except Exception:
