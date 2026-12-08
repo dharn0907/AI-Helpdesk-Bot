@@ -153,13 +153,18 @@ def main():
         "bitext/Bitext-retail-ecommerce-llm-chatbot-training-dataset",
         ("instruction", "text", "input"), ("intent", "label")
     )
+    # Bitext customer-service dataset linked from the supplied Bitext collection page.
+    service = rows_from_hf(
+        "bitext/Bitext-customer-support-llm-chatbot-training-dataset",
+        ("instruction", "text", "input"), ("intent", "label")
+    )
     # SaaS / IT support dataset provides text + label and has six documented classes.
     saas = rows_from_hf(
         "cngchis/Support-Ticket-Router-12K-Cleaned",
         ("text", "input", "instruction"), ("label", "intent", "output")
     )
 
-    raw_ticket = bitext + saas
+    raw_ticket = bitext + service + saas
     if args.include_kaggle:
         raw_ticket.extend(load_kaggle_rows())
 
