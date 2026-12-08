@@ -2,7 +2,7 @@ from services.complaint_service import _disambiguate_missing_components
 
 
 def test_keyboard_arrives_with_missing_keys_is_product_issue():
-    message = "The external keyboard arrived with missing keys."
+    message = "The customer ordered an external keyboard (Model: model a, Order ID: ORD12345678), and it arrived with missing keys."
     assert _disambiguate_missing_components(message, "delivery_issue") == "product_issue"
 
 
