@@ -622,7 +622,7 @@ function ChatApp() {
               if (e.key === "Enter") sendMessage();
             }}
             placeholder="Type your message..."
-            disabled={uploading || loading}
+            disabled={uploading}
           />
 
           <button
