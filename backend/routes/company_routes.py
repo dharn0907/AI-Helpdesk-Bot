@@ -845,8 +845,13 @@ def _mu_setup(db):
         CREATE TABLE IF NOT EXISTS app_users (
             id BIGSERIAL PRIMARY KEY,
             email VARCHAR(320) NOT NULL UNIQUE,
+            password_hash VARCHAR(255),
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
+    """))
+    db.execute(_mu_text("""
+        ALTER TABLE app_users
+        ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255)
     """))
     db.execute(_mu_text("""
         CREATE TABLE IF NOT EXISTS app_user_otps (
@@ -905,6 +910,73 @@ def _mu_get_user(authorization, db):
     if not user:
         raise HTTPException(401, "User account not found.")
     return user
+
+
+def _mu_password_hash(password, salt=None):
+    salt = salt or _mu_secrets.token_hex(16)
+    digest = _mu_hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), salt.encode("utf-8"), 310000
+    ).hex()
+    return f"{salt}\${digest}"
+
+
+def _mu_password_valid(password, stored):
+    try:
+        salt, expected = stored.split("$", 1)
+        actual = _mu_password_hash(password, salt).split("$", 1)[1]
+        return _mu_hmac.compare_digest(actual, expected)
+    except Exception:
+        return False
+
+
+@router.post("/auth/login")
+def multiuser_password_login(data: dict, db: Session = Depends(get_db)):
+    _mu_setup(db)
+    email = str(data.get("email") or "").strip().lower()
+    password = str(data.get("password") or "")
+    user = db.execute(_mu_text("""
+        SELECT id, email, password_hash
+        FROM app_users WHERE email = :email
+    """), {"email": email}).mappings().first()
+
+    if not user or not user.get("password_hash"):
+        raise HTTPException(400, "No password is set for this email. Verify your email with OTP first.")
+    if not _mu_password_valid(password, user["password_hash"]):
+        raise HTTPException(401, "Incorrect email or password.")
+
+    return {
+        "access_token": _mu_create_token(user),
+        "token_type": "bearer",
+        "user": {"id": user["id"], "email": user["email"]},
+    }
+
+
+@router.post("/auth/set-password")
+def multiuser_set_password(
+    data: dict,
+    authorization: str = _mu_Header(default=None),
+    db: Session = Depends(get_db),
+):
+    _mu_setup(db)
+    user = _mu_get_user(authorization, db)
+    password = str(data.get("password") or "")
+    if len(password) < 8:
+        raise HTTPException(400, "Password must contain at least 8 characters.")
+    if len(password) > 256:
+        raise HTTPException(400, "Password is too long.")
+
+    password_hash = _mu_password_hash(password)
+    db.execute(_mu_text("""
+        UPDATE app_users SET password_hash = :password_hash
+        WHERE id = :uid
+    """), {"password_hash": password_hash, "uid": user["id"]})
+    db.commit()
+    return {
+        "message": "Password saved. You can now sign in with your email and password.",
+        "access_token": _mu_create_token(user),
+        "token_type": "bearer",
+        "user": {"id": user["id"], "email": user["email"]},
+    }
 
 
 @router.post("/auth/request-otp")
