@@ -40,8 +40,30 @@ print("Training device:", device)
 df = pd.read_csv(DATASET_PATH)
 df = df.dropna(subset=["text", "intent"]).copy()
 df["text"] = df["text"].astype(str).str.strip()
+df["intent"] = df["intent"].astype(str).str.strip().str.upper()
 df = df[df["text"] != ""]
-df = df.drop_duplicates(subset=["text"])
+
+# Detect contradictory labels before deduplication. Silently keeping the first
+# row can discard valid supervision and conceal annotation mistakes.
+df["_normalized_text"] = (
+    df["text"].str.casefold().str.replace(r"\s+", " ", regex=True)
+)
+conflicting_labels = (
+    df.groupby("_normalized_text")["intent"].nunique()
+)
+conflicting_labels = conflicting_labels[conflicting_labels > 1]
+if not conflicting_labels.empty:
+    examples = conflicting_labels.index.tolist()[:10]
+    raise ValueError(
+        "Dataset contains identical messages with conflicting intent labels. "
+        f"Review these normalized examples before training: {examples}"
+    )
+
+df = (
+    df.drop_duplicates(subset=["_normalized_text"])
+    .drop(columns=["_normalized_text"])
+    .reset_index(drop=True)
+)
 
 EXPECTED_LABELS = {
     "BUSINESS_ENQUIRY",

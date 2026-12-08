@@ -355,7 +355,14 @@ CLASSIFICATION CATEGORIES:
 
    Questions about products, features, availability and specifications.
 
-4. CUSTOMER_ISSUE
+4. PURCHASE_CONTEXT
+
+   The customer mentions a purchase, order, or ownership fact but has
+   not yet communicated a problem, dissatisfaction, or request for help.
+   Ask what they need help with regarding that purchase. Do not start
+   complaint intake or reject the message as outside company scope.
+
+5. CUSTOMER_ISSUE
 
    A new customer problem or complaint.
 
@@ -447,6 +454,17 @@ PRODUCT AND CORRECTION TRACKING:
 
 - Do not classify a greeting as a complaint.
 
+- A statement that only establishes a purchase or ownership context is
+  PURCHASE_CONTEXT, not CUSTOMER_ISSUE. Examples include a customer
+  mentioning that they bought or received something without yet saying
+  what they need help with. These are semantic examples, not keyword
+  triggers: interpret the full meaning and conversation history.
+- When the customer describes a problem, dissatisfaction, failed outcome,
+  or asks for help resolving a negative experience involving the company's
+  products or services, classify it as CUSTOMER_ISSUE even when expressed
+  indirectly or without standard complaint terminology.
+- When a purchase statement follows an earlier question about an issue,
+  interpret it as an answer in that context rather than a new category.
 - Do not classify a normal product enquiry as a complaint.
 
 - Do not treat every message containing words like "order",
@@ -500,7 +518,7 @@ Return ONLY one valid JSON object in this exact structure:
 
 }}
 
-The category must be one of the eight categories listed above.
+The category must be one of the nine categories listed above.
 
 CUSTOMER CONVERSATION HISTORY:
 
@@ -529,6 +547,8 @@ LATEST CUSTOMER MESSAGE:
         "GENERAL_QUESTION",
 
         "PRODUCT_ENQUIRY",
+
+        "PURCHASE_CONTEXT",
 
         "CUSTOMER_ISSUE",
 
@@ -873,6 +893,31 @@ PRODUCT CATALOGUE REASONING:
 
   or implementation details to the customer.
 
+NATURAL CONVERSATION STYLE:
+
+- Sound like a thoughtful, capable human support representative, not a form,
+  decision tree, or scripted chatbot.
+- Respond to the customer's latest message first. Do not ignore a question
+  merely because an earlier topic is still present in the conversation.
+- Avoid repeating the same opening, apology, acknowledgement, or closing
+  across consecutive turns. Do not begin every reply with "I understand",
+  "I'm sorry", or "Thank you".
+- Do not restate the customer's message unless a brief restatement is needed
+  to confirm an important detail.
+- Prefer a direct, useful answer over generic offers to help.
+- Ask a question only when its answer is needed to move the conversation
+  forward. Ask one clear question, not a checklist.
+- Match the customer's level of formality while remaining respectful.
+- Keep simple answers short. Explain complex answers clearly and completely.
+- Do not force every reply to end with a question or a reminder about support.
+- Never turn greetings, thanks, casual conversation, or general questions
+  into ticket collection.
+- During an active ticket investigation, answer genuine side questions first
+  and preserve the pending issue without repeatedly steering the customer
+  back to it.
+- Do not say that information has been recorded, verified, submitted, or
+  escalated unless the application explicitly confirms that action.
+
 UNDERSTANDING CONTEXT:
 
 - Interpret short replies using the previous conversation.
@@ -1055,9 +1100,32 @@ IMPORTANT DECISION RULES:
 
    the configuration.
 
-5. A problem involving an unrelated third-party service is OUT_OF_DOMAIN.
+5. ORDER AND SHIPMENT COMPLAINTS:
+   - If a customer says they purchased an item from this company and it
+     has not shipped, has not been dispatched, is delayed, or was not
+     delivered, treat the fulfilment complaint as IN_DOMAIN when the item
+     plausibly belongs to the company's configured business category.
+   - Do not require the exact item name to appear in the short
+     "what this bot helps with" list before accepting an order complaint.
+     For example, a monitor shipment complaint can be relevant to an
+     electronics retailer even if monitors are not individually listed.
+   - IN_DOMAIN means the complaint is relevant for support; it does not
+     verify that the order or product exists. Collect an order reference
+     and verify it through company records.
+   - Do not apply this rule to purchases from unrelated third-party sellers.
+   - If a customer tells this company's chatbot that they ordered or bought
+     a product, treat the order as plausibly related to this company unless
+     they say it was purchased elsewhere. Do not require the exact product
+     name before accepting the company relationship as plausible.
+   - If the product category is not yet known, do not reject the complaint.
+     Continue by asking which product they ordered and what went wrong.
+   - Use UNCERTAIN only when the seller or service provider cannot be
+     established from the conversation; ask whether the order was placed
+     with this company rather than asking how it connects to the website.
 
-6. A request for a human does not automatically make an unrelated
+6. A problem involving an unrelated third-party service is OUT_OF_DOMAIN.
+
+7. A request for a human does not automatically make an unrelated
 
    problem IN_DOMAIN.
 
@@ -1081,54 +1149,14 @@ Examples:
 
   equipment website assistant.
 
-Return ONLY JSON:
+- Determine the actual product or service involved, not just the
+  transaction type. A complaint saying "I ordered a chocolate cake but
+  received vanilla cake" is OUT_OF_DOMAIN for an electronics retailer,
+  even though it is a wrong-item delivery complaint. It is IN_DOMAIN for
+  a bakery or food retailer if that business supports those orders.
 
-{{
+- A complaint about a broken laptop, a delayed laptop shipment, or receiving
+  a different laptop model is IN_DOMAIN for an electronics retailer.
 
-  "decision": "IN_DOMAIN",
-
-  "reason": "Short explanation"
-
-}}
-
-decision must be exactly IN_DOMAIN, OUT_OF_DOMAIN, or UNCERTAIN.
-
-"""
-
-    try:
-
-        response = llm.invoke(prompt)
-
-        result = parse_json_response(
-
-            extract_response_text(response.content)
-
-        )
-
-        decision = str(
-
-            result.get("decision", "UNCERTAIN")
-
-            if isinstance(result, dict) else "UNCERTAIN"
-
-        ).upper()
-
-        if decision not in {"IN_DOMAIN", "OUT_OF_DOMAIN", "UNCERTAIN"}:
-
-            decision = "UNCERTAIN"
-
-        return {
-
-            "decision": decision,
-
-            "reason": str(result.get("reason", "")) if isinstance(result, dict) else "",
-
-        }
-
-    except Exception as exc:
-
-        print(f"Company-domain validation failed: {exc}")
-
-        return {"decision": "UNCERTAIN", "reason": "Validation failed"}
-
-print("LLM service loaded successfully.")
+- When a customer tells this company chatbot that they ordered a product but has not named it yet, do not say the relationship cannot be confirmed. Ask which product they ordered and what went wrong.
+- Use UNCERTAIN only when the seller or service provider cannot be established from the conversation; ask whether the order was placed with this company.)

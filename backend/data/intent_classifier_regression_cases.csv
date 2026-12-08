@@ -1,0 +1,27 @@
+text,intent
+"The payment was taken, but the courier delivered a sealed box containing no goods.",delivery_issue
+"I paid in full and the parcel arrived empty; there is nothing inside to use.",delivery_issue
+"My bank statement shows a completed purchase, but the delivered package contains none of the ordered items.",delivery_issue
+"The laptop was inside the package, but it arrived smashed and cannot be switched on.",product_issue
+"I received the phone I ordered, but the display is cracked and touch does not work.",product_issue
+"The delivery was complete, but the appliance itself is defective.",product_issue
+"The checkout says payment declined although the amount was deducted; the order was never accepted.",payment_issue
+"I was billed twice for one purchase, while only one order was submitted.",payment_issue
+"My UPI transaction is pending and the merchant has not confirmed my order.",payment_issue
+"The courier says delivered, but no parcel was left at my address.",delivery_issue
+"The package arrived, but one of the ordered products was missing from the box.",delivery_issue
+"My new laptop arrived with a broken hinge and damaged keyboard.",product_issue
+"The payment page failed and my card was charged anyway; no confirmation was issued.",payment_issue
+"The parcel was delivered, but it contained a different customer's order.",delivery_issue
+"The item is present and correct, but its battery will not charge.",product_issue
+"I completed checkout once but my card statement contains two identical charges.",payment_issue
+"I received an empty shipping carton even though the order was paid before dispatch.",delivery_issue
+"The product arrived intact, but it does not power on.",product_issue
+
+"The order confirmation says Lenovo, but the delivered laptop is an HP.",delivery_issue
+"I received the correct laptop model, but the screen is shattered.",product_issue
+"The correct phone arrived, but it will not power on.",product_issue
+"I paid for one order, but my card was charged twice.",payment_issue
+"The courier delivered a sealed box containing a different customer's product.",delivery_issue
+"My package contains the correct product, but it arrived with a broken casing.",product_issue
+"The payment failed at checkout and no order was created, although my account was debited.",payment_issue
