@@ -1,5 +1,6 @@
 
 import json
+import os
 import random
 import shutil
 from datetime import datetime
@@ -16,7 +17,7 @@ from sklearn.metrics import accuracy_score, classification_report
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATASET_PATH = BASE_DIR / "data" / "intent_dataset.csv"
+DATASET_PATH = Path(os.getenv("INTENT_DATASET_PATH", BASE_DIR / "data" / "intent_dataset.csv"))
 MODEL_PATH = Path(__file__).resolve().parent / "bert_intent_model"
 CANDIDATE_MODEL_PATH = Path(__file__).resolve().parent / "bert_intent_model_candidate"
 
