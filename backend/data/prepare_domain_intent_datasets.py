@@ -57,7 +57,7 @@ def ticket_label(source_intent: str, category: str = "", text: str = "") -> str 
     label = norm(source_intent).replace(" ", "_").replace("-", "_")
     category = norm(category).upper()
     direct = {
-        "login_issue": "login_issue", "recover_password": "login_issue",
+        "login_issue": "login_issue", "recover_password": "login_issue", "login": "login_issue",
         "change_account": "account_issue", "close_account": "account_issue",
         "open_account": "account_issue", "order_history": "order_status_enquiry",
         "track_order": "order_status_enquiry", "request_invoice": "order_status_enquiry",
@@ -73,7 +73,7 @@ def ticket_label(source_intent: str, category: str = "", text: str = "") -> str 
         "return_product_online": "return_request", "exchange_product": "exchange_request",
         "exchange_product_in_store": "exchange_request", "cancel_order": "cancellation_request",
         "change_order": "cancellation_request", "cancellation": "cancellation_request",
-        "billing": "payment_issue", "api": "product_issue", "technical": "product_issue",
+        "billing": "payment_issue", "billing_inquiry": "payment_issue", "payment_inquiry": "payment_issue", "api": "product_issue", "technical": "product_issue", "technical_issue": "product_issue", "product_inquiry": "product_issue", "account": "account_issue", "account_access": "account_issue", "delivery": "delivery_issue", "order_status": "order_status_enquiry", "refund": "refund_request", "refund_inquiry": "refund_request", "return": "return_request",
         "upgrade": "general_enquiry", "complaint": "general_enquiry",
         "out_of_scope": "general_enquiry", "oos": "general_enquiry",
     }
