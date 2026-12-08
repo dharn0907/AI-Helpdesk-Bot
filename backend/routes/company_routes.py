@@ -917,12 +917,17 @@ def _mu_password_hash(password, salt=None):
     digest = _mu_hashlib.pbkdf2_hmac(
         "sha256", password.encode("utf-8"), salt.encode("utf-8"), 310000
     ).hex()
-    return f"{salt}\${digest}"
+    return salt + "$" + digest
 
 
 def _mu_password_valid(password, stored):
     try:
         salt, expected = stored.split("$", 1)
+        # Passwords saved by the first release included an accidental
+        # backslash immediately before the separator. Accept those hashes
+        # once, then the login route upgrades them to the canonical format.
+        if salt.endswith("\\"):
+            salt = salt[:-1]
         actual = _mu_password_hash(password, salt).split("$", 1)[1]
         return _mu_hmac.compare_digest(actual, expected)
     except Exception:
@@ -943,6 +948,19 @@ def multiuser_password_login(data: dict, db: Session = Depends(get_db)):
         raise HTTPException(400, "No password is set for this email. Verify your email with OTP first.")
     if not _mu_password_valid(password, user["password_hash"]):
         raise HTTPException(401, "Incorrect email or password.")
+
+    # Normalize hashes written by the initial implementation so future
+    # sign-ins use the canonical salt$hash representation.
+    canonical_hash = _mu_password_hash(
+        password,
+        user["password_hash"].split("$", 1)[0].rstrip("\\"),
+    )
+    if canonical_hash != user["password_hash"]:
+        db.execute(_mu_text("""
+            UPDATE app_users SET password_hash = :password_hash
+            WHERE id = :uid
+        """), {"password_hash": canonical_hash, "uid": user["id"]})
+        db.commit()
 
     return {
         "access_token": _mu_create_token(user),
