@@ -67,18 +67,18 @@ def classify_complaint(message: str):
     # A whole item missing from the parcel remains a delivery issue.
     # Keep the original BERT output for diagnostics.
     model_intent = predicted_intent
-    normalized = re.sub(r"\\s+", " ", message.casefold()).strip()
+    normalized = re.sub(r"\s+", " ", message.casefold()).strip()
     component_missing = bool(
         re.search(
-            r"\\b(?:missing\\s+(?:keys?|keycaps?|buttons?|parts?|components?|pieces?)|"
-            r"(?:keys?|keycaps?|buttons?|parts?|components?|pieces?)\\s+(?:are\\s+)?missing)\\b",
+            r"\b(?:missing\s+(?:keys?|keycaps?|buttons?|parts?|components?|pieces?)|"
+            r"(?:keys?|keycaps?|buttons?|parts?|components?|pieces?)\s+(?:are\s+)?missing)\b",
             normalized,
         )
     )
     whole_item_missing = bool(
         re.search(
-            r"\\b(?:missing\\s+(?:item|product|package|parcel)|"
-            r"(?:item|product|package|parcel)\\s+(?:is\\s+)?missing)\\b",
+            r"\b(?:missing\s+(?:item|product|package|parcel)|"
+            r"(?:item|product|package|parcel)\s+(?:is\s+)?missing)\b",
             normalized,
         )
     )
