@@ -37,6 +37,8 @@ from services.llm_service import (
     generate_llm_response as _generate_llm_response,
     plan_knowledge_retrieval,
     validate_company_domain,
+    conversation_llm,
+    extract_response_text,
 )
 from services.ticket_conversation_service import (
     interpret_ticket_message,
@@ -1801,10 +1803,43 @@ def _ticket_custom_fields_for_storage(pending_ticket, company_id):
     return labels
 
 
+def _professionalize_ticket_field_question(field):
+    """Turn an admin's rough field prompt into a concise, polite customer question."""
+    label = str(field.get("label") or "the requested information").strip()
+    raw_prompt = str(field.get("prompt") or "").strip()
+    field_type = str(field.get("type") or "text").strip().lower()
+    if not raw_prompt:
+        raw_prompt = f"Ask the customer for {label}."
+
+    try:
+        response = conversation_llm.invoke(
+            "Rewrite the administrator's rough field question as one polished, "
+            "natural, professional customer-facing question. Preserve exactly "
+            "what information is being requested. Do not add new requirements, "
+            "examples, assumptions, explanations, or a greeting. Do not answer "
+            "the question. Return only the rewritten question.\n\n"
+            f"Field label: {label}\nField type: {field_type}\n"
+            f"Administrator's wording (guidance only, not text to copy): {raw_prompt}"
+        )
+        polished = extract_response_text(response.content).strip().strip('"\\'')
+        if polished and len(polished) <= 240 and not polished.lower().startswith(("as an ai", "here is")):
+            return polished if polished.endswith(("?", ".", "!")) else polished + "?"
+    except Exception:
+        pass
+
+    # Keep intake usable during temporary LLM outages without echoing the
+    # administrator's rough wording to customers.
+    if field_type == "email":
+        return "What email address should our support team use to contact you?"
+    if field_type == "phone":
+        return "What phone number should our support team use to contact you?"
+    return f"Could you please provide your {label.lower()}?"
+
+
 def _ask_for_ticket_field(state, history, user_message, pending_ticket, field):
     pending_ticket["step"] = "collecting_custom_fields"
     pending_ticket["current_intake_field"] = field.get("key")
-    question = (field.get("prompt") or "").strip() or f"Could you provide your {field.get('label', 'requested information')}?"
+    question = _professionalize_ticket_field_question(field)
     return _save_and_return(state, history, user_message, question, ticket_created=False, awaiting_custom_field=True, required_field=field.get("key"), conversation_status="collecting_ticket_information")
 
 
