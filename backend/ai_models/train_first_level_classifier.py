@@ -1,4 +1,6 @@
 import json
+import os
+import shutil
 import random
 from pathlib import Path
 
@@ -13,8 +15,9 @@ from sklearn.metrics import accuracy_score, classification_report, f1_score
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATASET_PATH = BASE_DIR / "data" / "first_level_dataset.csv"
-MODEL_PATH = Path(__file__).resolve().parent / "first_level_bert_model"
+DATASET_PATH = Path(os.getenv("FIRST_LEVEL_DATASET_PATH", BASE_DIR / "data" / "first_level_dataset.csv"))
+ACTIVE_MODEL_PATH = Path(__file__).resolve().parent / "first_level_bert_model"
+MODEL_PATH = Path(__file__).resolve().parent / "first_level_bert_model_candidate"
 
 MODEL_NAME = "google-bert/bert-base-uncased"
 
@@ -176,6 +179,8 @@ optimizer = torch.optim.AdamW(
 best_val_f1 = -1.0
 epochs_without_improvement = 0
 
+if MODEL_PATH.exists():
+    shutil.rmtree(MODEL_PATH)
 MODEL_PATH.mkdir(parents=True, exist_ok=True)
 
 
@@ -315,4 +320,19 @@ print(
 )
 
 print("\nFirst-level BERT training completed!")
-print("Model saved at:", MODEL_PATH)
+print("Candidate model saved at:", MODEL_PATH)
+
+# Promote the evaluated candidate only after successful held-out evaluation.
+backup_path = Path(__file__).resolve().parent / "first_level_bert_model_backup"
+if backup_path.exists():
+    shutil.rmtree(backup_path)
+if ACTIVE_MODEL_PATH.exists():
+    ACTIVE_MODEL_PATH.rename(backup_path)
+try:
+    MODEL_PATH.rename(ACTIVE_MODEL_PATH)
+except Exception:
+    if backup_path.exists() and not ACTIVE_MODEL_PATH.exists():
+        backup_path.rename(ACTIVE_MODEL_PATH)
+    raise
+print("Active first-level model updated at:", ACTIVE_MODEL_PATH)
+print("Previous first-level model backup:", backup_path)
