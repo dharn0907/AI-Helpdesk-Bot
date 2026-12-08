@@ -248,7 +248,32 @@ export default function AdminDashboard({ onBack, session, chatbot, activeSection
   };
 
   const updateIntakeCategory = (index, property, value) => {
-    setTicketIntake(current => { const categories = [...current.categories]; categories[index] = { ...categories[index], [property]: value }; return { ...current, categories }; });
+    setTicketIntake(current => {
+      const categories = [...current.categories];
+      const category = { ...categories[index], [property]: value };
+      // Existing intent keys are preserved. Only newly-created categories
+      // receive an automatically generated key from their display name.
+      if (property === "label" && String(category.key || "").startsWith("category_")) {
+        const standardKeys = {
+          "delivery / shipping": "delivery_issue",
+          "delivery": "delivery_issue",
+          "login": "login_issue",
+          "login / authentication": "login_issue",
+          "payment / billing": "payment_issue",
+          "payment": "payment_issue",
+          "refunds / returns": "refund_request",
+          "refund / returns": "refund_request",
+          "technical issues": "product_issue",
+          "account management": "account_issue",
+          "product / service questions": "product_issue"
+        };
+        category.key = standardKeys[value.trim().toLowerCase()]
+          || value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "")
+          || category.key;
+      }
+      categories[index] = category;
+      return { ...current, categories };
+    });
   };
 
   const removeIntakeCategory = (index) => setTicketIntake(current => ({ ...current, categories: current.categories.filter((_, i) => i !== index) }));
@@ -1033,21 +1058,66 @@ export default function AdminDashboard({ onBack, session, chatbot, activeSection
               {ticketIntake.global_fields.map((field, index) => renderIntakeFieldEditor(field, index, "global"))}
               <button type="button" onClick={() => addIntakeField("global")} style={{ ...buttonStyle, marginTop: 10 }}>+ Add global field</button>
               <div style={{ borderTop: "1px solid #e5e7eb", margin: "20px 0" }} />
-              <h3>Ticket categories and their fields</h3>
-              <p style={{ color: "#6b7280", fontSize: 12 }}>Use standard category names such as Payment / Billing, Delivery / Shipping, Login / Authentication, Refunds / Returns, Technical Issues, Account Management, Product / Service Questions or Feature Requests. For a custom intent, set its key to the intent name used by your chatbot.</p>
+              <h3>Information to collect for different issues</h3>
+              <p style={{ color: "#6b7280", fontSize: 12, marginTop: 0 }}>
+                Add only the extra details needed for each type of issue. The chatbot will phrase the questions naturally.
+              </p>
               {ticketIntake.categories.map((category, categoryIndex) => (
-                <div key={category.key || categoryIndex} style={{ border: "1px solid #d1d5db", borderRadius: 8, padding: 14, marginTop: 12 }}>
-                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                    <input value={category.label || ""} onChange={e => updateIntakeCategory(categoryIndex, "label", e.target.value)} placeholder="Category name" style={{ ...inputStyle, margin: 0 }} />
-                    <input value={category.key || ""} onChange={e => updateIntakeCategory(categoryIndex, "key", e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_"))} placeholder="Intent key (e.g. payment_issue)" style={{ ...inputStyle, margin: 0 }} />
-                    <button type="button" onClick={() => removeIntakeCategory(categoryIndex)} style={{ border: "1px solid #dc2626", color: "#dc2626", background: "white", borderRadius: 6, padding: "8px 10px" }}>Delete category</button>
+                <div key={category.key || categoryIndex} style={{ border: "1px solid #e5e7eb", borderRadius: 9, padding: 14, marginTop: 12, background: "#fff" }}>
+                  <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                    <input
+                      aria-label="Issue category name"
+                      value={category.label || ""}
+                      onChange={e => updateIntakeCategory(categoryIndex, "label", e.target.value)}
+                      placeholder="Issue name (e.g. Delivery / Shipping)"
+                      style={{ ...inputStyle, margin: 0, flex: 1, fontWeight: 600 }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeIntakeCategory(categoryIndex)}
+                      aria-label={`Remove ${category.label || "category"}`}
+                      title="Remove category"
+                      style={{ border: "none", background: "transparent", color: "#9ca3af", cursor: "pointer", fontSize: 20, padding: "4px 8px" }}
+                    >×</button>
                   </div>
-                  <p style={{ color: "#6b7280", fontSize: 12 }}>Category key: {category.key}</p>
-                  {(category.fields || []).map((field, index) => renderIntakeFieldEditor(field, index, "category", categoryIndex))}
-                  <button type="button" onClick={() => addIntakeField("category", categoryIndex)} style={{ ...buttonStyle, marginTop: 10 }}>+ Add category field</button>
+                  {(category.fields || []).length > 0 ? (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 10 }}>
+                      {(category.fields || []).map((field, index) => (
+                        <div key={field.key || index} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "9px 10px", background: "#f8fafc", borderRadius: 7 }}>
+                          <input
+                            aria-label={`Information to collect for ${category.label || "this issue"}`}
+                            value={field.label || ""}
+                            onChange={e => updateIntakeField("category", index, "label", e.target.value, categoryIndex)}
+                            placeholder="Information to collect (e.g. Order number)"
+                            style={{ ...inputStyle, margin: 0, flex: "1 1 220px" }}
+                          />
+                          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, whiteSpace: "nowrap" }}>
+                            <input
+                              type="checkbox"
+                              checked={Boolean(field.required)}
+                              onChange={e => updateIntakeField("category", index, "required", e.target.checked, categoryIndex)}
+                            />
+                            Required
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => removeIntakeField("category", index, categoryIndex)}
+                            aria-label={`Remove ${field.label || "information"}`}
+                            title="Remove information"
+                            style={{ border: "none", background: "transparent", color: "#9ca3af", cursor: "pointer", fontSize: 18, padding: "3px 6px" }}
+                          >×</button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p style={{ color: "#9ca3af", fontSize: 12, margin: "10px 0" }}>No extra information needed for this issue.</p>
+                  )}
+                  <button type="button" onClick={() => addIntakeField("category", categoryIndex)} style={{ ...buttonStyle, marginTop: 10, padding: "8px 12px", background: "#eff6ff", color: "#2563eb", border: "1px solid #bfdbfe" }}>
+                    + Add information
+                  </button>
                 </div>
               ))}
-              <button type="button" onClick={addIntakeCategory} style={{ ...buttonStyle, marginTop: 12 }}>+ Generate ticket category</button>
+              <button type="button" onClick={addIntakeCategory} style={{ ...buttonStyle, marginTop: 12 }}>+ Add issue category</button>
               <div style={{ marginTop: 14 }}>
                 <button type="button" onClick={saveTicketIntake} disabled={ticketIntakeLoading} style={buttonStyle}>{ticketIntakeLoading ? "Saving..." : "Save Ticket Information Settings"}</button>
                 {ticketIntakeMessage && <p style={{ color: "#2563eb", fontSize: 13 }}>{ticketIntakeMessage}</p>}
