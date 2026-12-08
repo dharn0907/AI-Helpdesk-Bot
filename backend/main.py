@@ -1767,7 +1767,9 @@ def _ask_for_global_ticket_fields(state, history, user_message, pending_ticket, 
         str(field.get("label") or field.get("key") or "requested information").strip()
         for field in fields
     ]
-    if len(labels) == 2:
+    if len(labels) == 1:
+        joined = labels[0]
+    elif len(labels) == 2:
         joined = f"{labels[0]} and {labels[1]}"
     else:
         joined = ", ".join(labels[:-1]) + f", and {labels[-1]}"
@@ -2758,8 +2760,8 @@ def chat(data: dict):
         value = user_message.strip()
         normalized_question = re.sub(r"\s+", " ", value.casefold()).strip()
         asks_field_purpose = bool(re.search(
-            r"\b(why|what for|what is .* needed|why do .* need|why should .* share|"
-            r"why .* provide|why .* give|do i need to|is it necessary)\b",
+            r"\bwhy\b|\bwhat for\b|\bwhat is this for\b|"
+            r"\bwhat is .* needed\b|\bdo i need to\b|\bis it necessary\b",
             normalized_question,
         ))
         if asks_field_purpose and field_key == "__global_contact_fields__":
