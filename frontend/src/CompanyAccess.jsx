@@ -6,6 +6,8 @@ export default function CompanyAccess({ onComplete }) {
   const [step, setStep] = useState("email");
   const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [token, setToken] = useState("");
   const [companies, setCompanies] = useState([]);
   const [companyName, setCompanyName] = useState("");
@@ -65,16 +67,68 @@ export default function CompanyAccess({ onComplete }) {
       });
 
       setToken(result.access_token);
+      setOtp("");
+      setPassword("");
+      setConfirmPassword("");
+      setStep("password");
+      setNotice("Email verified. Create a password for future sign-ins.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
+  const loginWithPassword = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await request("/companies/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email, password })
+      });
+      setToken(result.access_token);
+      const companyResult = await request("/companies/auth/companies", {}, result.access_token);
+      setCompanies(companyResult.companies || []);
+      setStep("companies");
+      setNotice("Signed in successfully.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const savePassword = async (e) => {
+    e.preventDefault();
+    setError("");
+    setNotice("");
+    if (password.length < 8) {
+      setError("Password must contain at least 8 characters.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("The passwords do not match.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const result = await request(
+        "/companies/auth/set-password",
+        { method: "POST", body: JSON.stringify({ password }) },
+        token
+      );
+      setToken(result.access_token || token);
       const companyResult = await request(
         "/companies/auth/companies",
         {},
-        result.access_token
+        result.access_token || token
       );
-
       setCompanies(companyResult.companies || []);
       setStep("companies");
-      setNotice("Email verified successfully.");
+      setNotice("Password saved. You can use it the next time you sign in.");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -222,24 +276,46 @@ export default function CompanyAccess({ onComplete }) {
           <>
             <div style={styles.heading}>Welcome back</div>
             <div style={styles.subtitle}>
-              Enter your email address. We will send you a one-time verification code.
+              Sign in with your email and password. First-time users can verify their email to create a password.
             </div>
-
             {error && <div style={styles.error}>{error}</div>}
-
-            <form onSubmit={sendOtp}>
-              <input
-                className="company-access-input"
-                style={styles.input}
-                type="email"
-                placeholder="Enter your email address"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                autoFocus
-              />
+            <form onSubmit={loginWithPassword}>
+              <input className="company-access-input" style={styles.input} type="email"
+                placeholder="Enter your email address" value={email}
+                onChange={(e) => setEmail(e.target.value)} required autoFocus />
+              <input className="company-access-input" style={styles.input} type="password"
+                placeholder="Password" value={password}
+                onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
               <button className="company-access-primary" style={styles.button} disabled={loading}>
-                {loading ? "Sending OTP..." : "Get OTP"}
+                {loading ? "Signing in..." : "Sign in"}
+              </button>
+            </form>
+            <button type="button" className="company-access-secondary" style={styles.secondary}
+              onClick={sendOtp} disabled={loading || !email.trim()}>
+              First time here or forgot your password? Verify with OTP
+            </button>
+          </>
+        )}
+
+        {step === "password" && (
+          <>
+            <div style={styles.heading}>Create your password</div>
+            <div style={styles.subtitle}>
+              Set a password for <b>{email}</b>. You can use it for future sign-ins without OTP.
+            </div>
+            {notice && <div style={styles.notice}>{notice}</div>}
+            {error && <div style={styles.error}>{error}</div>}
+            <form onSubmit={savePassword}>
+              <input className="company-access-input" style={styles.input} type="password"
+                placeholder="Create password (at least 8 characters)" value={password}
+                onChange={(e) => setPassword(e.target.value)} minLength={8}
+                autoComplete="new-password" required autoFocus />
+              <input className="company-access-input" style={styles.input} type="password"
+                placeholder="Confirm password" value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                autoComplete="new-password" required />
+              <button className="company-access-primary" style={styles.button} disabled={loading}>
+                {loading ? "Saving password..." : "Create password"}
               </button>
             </form>
           </>
