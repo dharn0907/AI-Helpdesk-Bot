@@ -1797,10 +1797,13 @@ def _next_missing_ticket_field(pending_ticket, company_id, include_optional=Fals
     skipped = set(pending_ticket.get("skipped_intake_fields") or [])
     for field in _get_ticket_intake_fields(company_id, pending_ticket.get("intent"), _ticket_intake_context(pending_ticket)):
         key = field.get("key")
-        # Global contact fields are collected by
-        # _next_missing_global_ticket_field(). Do not re-request the default
-        # email field during every investigation turn for an existing ticket.
-        if key == "email" or field.get("type") == "email":
+        # Global fields are collected together in the initial contact step;
+        # do not ask for them again as category-specific fields.
+        global_keys = {
+            str(item.get("key") or "")
+            for item in _get_global_ticket_fields(company_id)
+        }
+        if key in global_keys or key == "email" or field.get("type") == "email":
             continue
         if key in skipped:
             continue
@@ -2748,7 +2751,7 @@ def chat(data: dict):
     if pending_ticket and current_step == "collecting_custom_fields":
         field_key = pending_ticket.get("current_intake_field")
         field = next((item for item in _get_ticket_intake_fields(state.get("company_id"), pending_ticket.get("intent"), _ticket_intake_context(pending_ticket)) if item.get("key") == field_key), None)
-        if not field:
+        if not field and field_key != "__global_contact_fields__":
             pending_ticket.pop("current_intake_field", None)
             pending_ticket["step"] = "additional_details"
             return _finish_ticket_creation(state, history, user_message, session_id, pending_ticket)
@@ -2759,6 +2762,23 @@ def chat(data: dict):
             r"why .* provide|why .* give|do i need to|is it necessary)\b",
             normalized_question,
         ))
+        if asks_field_purpose and field_key == "__global_contact_fields__":
+            return _save_and_return(
+                state, history, user_message,
+                "We request your contact details so the support team can identify "
+                "the right way to follow up on this case. We only need the details "
+                "you choose to provide for this support request. Could you please "
+                "share your phone number and email address?",
+                ticket_created=False,
+                awaiting_custom_field=True,
+                required_fields=[
+                    item.get("key") for item in _missing_global_ticket_fields(
+                        pending_ticket, state.get("company_id")
+                    )
+                ],
+                conversation_status="collecting_ticket_information",
+                response_source="global_contact_field_explanation",
+            )
         if asks_field_purpose:
             explanation = _explain_ticket_field_purpose(
                 field, pending_ticket, conversation_history=history
