@@ -1547,41 +1547,24 @@ def _check_duplicate_ticket(
 
 
 def _ticket_additional_details_for_storage(pending_ticket, company_id=None):
-    """Combine raw customer details and the confirmed issue summary."""
     sections = []
 
-    details = pending_ticket.get("additional_details", "").strip()
-    summary = pending_ticket.get("issue_summary", "").strip()
-
+    # The confirmed issue summary is stored as customer_message.
+    # Configured intake values are stored separately in Ticket.custom_fields.
+    # Keep this field limited to diagnostic details from the conversation.
+    details = str(pending_ticket.get("additional_details") or "").strip()
     if details:
-        sections.append(
-            "Additional customer-provided details:\n" + details
-        )
-
-    if summary:
-        sections.append(
-            "Confirmed issue summary:\n" + summary
-        )
-
-    custom_fields = _ticket_custom_fields_for_storage(
-        pending_ticket, company_id
-    )
-    if custom_fields:
-        sections.append(
-            "Configured customer information:\n" +
-            "\n".join(f"{key}: {value}" for key, value in custom_fields.items())
-        )
+        sections.append("Additional details from the conversation:\\n" + details)
 
     missing_fields = pending_ticket.get("timeout_missing_fields") or []
     if missing_fields:
         sections.append(
-            "Customer information still required (conversation abandoned):\n"
+            "Customer information still required (conversation abandoned):\\n"
             + ", ".join(missing_fields)
             + ". Support team should follow up with the customer."
         )
 
-    return "\n\n".join(sections)
-
+    return "\\n\\n".join(sections)
 
 def _ticket_intake_context(pending_ticket):
     parts = [
@@ -1999,8 +1982,14 @@ def _finish_ticket_creation(state, history, user_message, session_id, pending_ti
             )
 
     try:
+        confirmed_complaint = (
+            pending_ticket.get("issue_summary")
+            if pending_ticket.get("summary_confirmed")
+            else None
+        ) or pending_ticket.get("original_complaint") or ""
+
         ticket_id = create_support_ticket(
-            customer_message=pending_ticket["original_complaint"],
+            customer_message=str(confirmed_complaint).strip(),
             additional_details=_ticket_additional_details_for_storage(pending_ticket, state.get("company_id")),
             customer_email=email,
             custom_fields=_ticket_custom_fields_for_storage(pending_ticket, state.get("company_id")),
