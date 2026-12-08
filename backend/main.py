@@ -2763,12 +2763,19 @@ def chat(data: dict):
             normalized_question,
         ))
         if asks_field_purpose and field_key == "__global_contact_fields__":
+            contact_labels = [
+                str(item.get("label") or item.get("key") or "contact detail")
+                for item in _missing_global_ticket_fields(
+                    pending_ticket, state.get("company_id")
+                )
+            ]
+            requested_contacts = " and ".join(contact_labels) or "your contact details"
             return _save_and_return(
                 state, history, user_message,
-                "We request your contact details so the support team can identify "
-                "the right way to follow up on this case. We only need the details "
-                "you choose to provide for this support request. Could you please "
-                "share your phone number and email address?",
+                "We request " + requested_contacts.lower() +
+                " so the support team has a way to follow up with you about this case. "
+                "We only need the details configured for this support request. "
+                "Could you please share " + requested_contacts.lower() + "?",
                 ticket_created=False,
                 awaiting_custom_field=True,
                 required_fields=[
