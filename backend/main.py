@@ -1554,17 +1554,17 @@ def _ticket_additional_details_for_storage(pending_ticket, company_id=None):
     # Keep this field limited to diagnostic details from the conversation.
     details = str(pending_ticket.get("additional_details") or "").strip()
     if details:
-        sections.append("Additional details from the conversation:\\n" + details)
+        sections.append("Additional details from the conversation:\n" + details)
 
     missing_fields = pending_ticket.get("timeout_missing_fields") or []
     if missing_fields:
         sections.append(
-            "Customer information still required (conversation abandoned):\\n"
+            "Customer information still required (conversation abandoned):\n"
             + ", ".join(missing_fields)
             + ". Support team should follow up with the customer."
         )
 
-    return "\\n\\n".join(sections)
+    return "\n\n".join(sections)
 
 def _ticket_intake_context(pending_ticket):
     parts = [
