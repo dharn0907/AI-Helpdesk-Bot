@@ -1483,15 +1483,18 @@ def _start_ticket_collection(
     # Collect company-wide contact fields before asking any diagnostic
     # questions. This makes the first support response request the configured
     # email/phone/contact field immediately after a genuine issue is recognized.
-    first_required_field = (
-        _next_missing_global_ticket_field(
-            state["pending_ticket"], state.get("company_id")
+    missing_global_fields = _missing_global_ticket_fields(
+        state["pending_ticket"], state.get("company_id")
+    )
+    if missing_global_fields:
+        return _ask_for_global_ticket_fields(
+            state, history, user_message,
+            state["pending_ticket"], missing_global_fields,
         )
-        or _next_missing_ticket_field(
-            state["pending_ticket"],
-            state.get("company_id"),
-            include_optional=False,
-        )
+    first_required_field = _next_missing_ticket_field(
+        state["pending_ticket"],
+        state.get("company_id"),
+        include_optional=False,
     )
     if first_required_field:
         state["pending_ticket"]["intake_stage"] = "initial_contact"
@@ -1705,42 +1708,81 @@ def _get_ticket_intake_fields(company_id, intent, complaint=""):
         db.close()
 
 
-def _next_missing_global_ticket_field(pending_ticket, company_id):
+def _get_global_ticket_fields(company_id):
+    """Return this company's configured global contact/intake fields."""
     db = SessionLocal()
     try:
         row = db.query(TicketIntakeConfiguration).filter(
             TicketIntakeConfiguration.company_id == company_id
         ).first()
         if not row:
-            global_fields = [{
+            fields = [{
                 "key": "email", "label": "Email address", "type": "email",
                 "required": True,
                 "prompt": "What email address should our support team use to send you updates?",
             }]
         else:
             config = row.configuration if isinstance(row.configuration, dict) else {}
-            global_fields = list(config.get("global_fields") or [])
-            for field in global_fields:
-                if field.get("key") == "email" and field.get("type") == "phone":
-                    # Legacy builder saved a phone input under the email key
-                    # and often left it optional. Treat this conversion as a
-                    # required contact field so ticket intake cannot skip it.
-                    field["key"] = "phone"
-                    field["required"] = True
-                    if "email address" in str(field.get("prompt") or "").lower():
-                        field["prompt"] = "What phone number can our support team use to contact you?"
-        values = pending_ticket.setdefault("custom_fields", {})
-        skipped = set(pending_ticket.get("skipped_intake_fields") or [])
-        for field in global_fields:
-            key = field.get("key")
-            if key in skipped or not field.get("required", False):
-                continue
-            value = pending_ticket.get("customer_email") if (key == "email" or field.get("type") == "email") else values.get(key)
-            if value is None or not str(value).strip():
-                return field
-        return None
+            fields = list(config.get("global_fields") or [])
+        for field in fields:
+            if field.get("key") == "email" and field.get("type") == "phone":
+                field["key"] = "phone"
+                field["required"] = True
+                if "email address" in str(field.get("prompt") or "").lower():
+                    field["prompt"] = "What phone number can our support team use to contact you?"
+        return fields
     finally:
         db.close()
+
+
+def _missing_global_ticket_fields(pending_ticket, company_id):
+    values = pending_ticket.setdefault("custom_fields", {})
+    skipped = set(pending_ticket.get("skipped_intake_fields") or [])
+    missing = []
+    for field in _get_global_ticket_fields(company_id):
+        key = field.get("key")
+        if key in skipped or not field.get("required", False):
+            continue
+        value = (
+            pending_ticket.get("customer_email")
+            if key == "email" or field.get("type") == "email"
+            else values.get(key)
+        )
+        if value is None or not str(value).strip():
+            missing.append(field)
+    return missing
+
+
+def _next_missing_global_ticket_field(pending_ticket, company_id):
+    missing = _missing_global_ticket_fields(pending_ticket, company_id)
+    return missing[0] if missing else None
+
+
+def _ask_for_global_ticket_fields(state, history, user_message, pending_ticket, fields):
+    """Request required global contact fields together, in one customer message."""
+    pending_ticket["step"] = "collecting_custom_fields"
+    pending_ticket["intake_stage"] = "initial_contact"
+    pending_ticket["current_intake_field"] = "__global_contact_fields__"
+    labels = [
+        str(field.get("label") or field.get("key") or "requested information").strip()
+        for field in fields
+    ]
+    if len(labels) == 2:
+        joined = f"{labels[0]} and {labels[1]}"
+    else:
+        joined = ", ".join(labels[:-1]) + f", and {labels[-1]}"
+    question = (
+        f"To help our support team follow up on your issue, could you please "
+        f"share your {joined}? You can provide them together in one reply."
+    )
+    return _save_and_return(
+        state, history, user_message, question,
+        ticket_created=False,
+        awaiting_custom_field=True,
+        required_fields=[field.get("key") for field in fields],
+        conversation_status="collecting_ticket_information",
+        response_source="combined_global_contact_fields",
+    )
 
 
 def _ticket_email_required(company_id, intent, complaint=""):
@@ -1848,6 +1890,47 @@ def _professionalize_ticket_field_question(field):
             "contact you regarding this issue?"
         )
     return f"Could you please provide your {label.lower()} so we can assist you with this issue?"
+
+def _explain_ticket_field_purpose(field, pending_ticket, conversation_history=None):
+    """Answer a customer's question about why a configured field is requested."""
+    label = str(field.get("label") or field.get("key") or "this information").strip()
+    purpose = str(
+        field.get("purpose") or field.get("description") or field.get("help_text") or ""
+    ).strip()
+    issue = _ticket_intake_context(pending_ticket)
+    try:
+        response = conversation_llm.invoke(
+            "You are a professional customer-support assistant. The customer has "
+            "asked why a particular configured field is needed for their support "
+            "request. Explain briefly, respectfully, and in plain language how "
+            "this specific information may help resolve or investigate their "
+            "stated issue. Use only the issue context and field purpose supplied "
+            "below. Do not invent a transaction, account lookup, verification, "
+            "or operational requirement. If the supplied context does not show "
+            "a clear reason, say honestly that you cannot confirm the specific "
+            "reason and that they may ask the support team for clarification. "
+            "Never request a password, PIN, OTP, recovery code, or other secret. "
+            "For UPI, make clear that only a UPI ID may be requested if relevant, "
+            "never a UPI PIN or OTP. Do not pressure the customer. Finish by "
+            "politely asking for the field again only if it is still required. "
+            "Return only the customer-facing response.\n\n"
+            f"Customer issue: {issue or 'Not yet fully described'}\n"
+            f"Field: {label}\nConfigured purpose: {purpose or 'Not provided'}\n"
+            f"Conversation context: {str(conversation_history or '')[-2500:]}"
+        )
+        answer = extract_response_text(response.content).strip()
+        if answer and len(answer) <= 900:
+            return answer
+    except Exception as exc:
+        print(f"Ticket field purpose explanation failed: {exc}")
+    return (
+        f"I understand your concern. This information is part of the details "
+        f"requested for this support case, but I don't want to give you an "
+        f"incorrect reason. If you are unsure about sharing it, our support "
+        f"team can clarify why it is needed. "
+        f"If you're comfortable, please provide your {label.lower()}."
+    )
+
 
 def _ask_for_ticket_field(state, history, user_message, pending_ticket, field):
     pending_ticket["step"] = "collecting_custom_fields"
@@ -2670,6 +2753,134 @@ def chat(data: dict):
             pending_ticket["step"] = "additional_details"
             return _finish_ticket_creation(state, history, user_message, session_id, pending_ticket)
         value = user_message.strip()
+        normalized_question = re.sub(r"\s+", " ", value.casefold()).strip()
+        asks_field_purpose = bool(re.search(
+            r"\b(why|what for|what is .* needed|why do .* need|why should .* share|"
+            r"why .* provide|why .* give|do i need to|is it necessary)\b",
+            normalized_question,
+        ))
+        if asks_field_purpose:
+            explanation = _explain_ticket_field_purpose(
+                field, pending_ticket, conversation_history=history
+            )
+            return _save_and_return(
+                state, history, user_message, explanation,
+                ticket_created=False,
+                awaiting_custom_field=True,
+                required_field=field_key,
+                conversation_status="collecting_ticket_information",
+                response_source="configured_field_purpose_explanation",
+            )
+
+        # Global contact fields are requested together. Accept an email and
+        # phone number from the same reply, regardless of their order.
+        if field_key == "__global_contact_fields__":
+            missing_fields = _missing_global_ticket_fields(
+                pending_ticket, state.get("company_id")
+            )
+            email_match = re.search(
+                r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b",
+                value, re.IGNORECASE,
+            )
+            phone_match = re.search(
+                r"(?<!\w)(?:\+\d{1,3}[\s-]?)?(?:\(?\d{2,5}\)?[\s-]?){2,5}\d{3,5}(?!\w)",
+                value,
+            )
+            collected_any = False
+            for contact_field in missing_fields:
+                key = contact_field.get("key")
+                kind = str(contact_field.get("type") or "").lower()
+                label = str(contact_field.get("label") or "").lower()
+                if kind == "email" or key == "email" or "email" in label:
+                    candidate = email_match.group(0) if email_match else ""
+                    if candidate and valid_email(candidate):
+                        pending_ticket["customer_email"] = candidate
+                        state["customer_email"] = candidate
+                        collected_any = True
+                elif kind == "phone" or "phone" in label or "mobile" in label:
+                    candidate = phone_match.group(0).strip() if phone_match else ""
+                    candidate = re.sub(r"[\s-]+", "", candidate)
+                    if candidate and valid_phone(candidate):
+                        pending_ticket.setdefault("custom_fields", {})[key] = candidate
+                        collected_any = True
+            still_missing = _missing_global_ticket_fields(
+                pending_ticket, state.get("company_id")
+            )
+            if still_missing:
+                if not collected_any:
+                    return _save_and_return(
+                        state, history, user_message,
+                        "I couldn't identify the required contact details in that reply. "
+                        "Could you please send your " + " and ".join(
+                            str(item.get("label") or item.get("key"))
+                            for item in still_missing
+                        ) + "?",
+                        ticket_created=False,
+                        awaiting_custom_field=True,
+                        required_fields=[item.get("key") for item in still_missing],
+                        conversation_status="collecting_ticket_information",
+                        response_source="combined_contact_fields_validation",
+                    )
+                return _ask_for_global_ticket_fields(
+                    state, history, user_message, pending_ticket, still_missing
+                )
+            pending_ticket.pop("current_intake_field", None)
+            pending_ticket.pop("intake_stage", None)
+            category_field = _next_missing_ticket_field(
+                pending_ticket, state.get("company_id"), include_optional=False
+            )
+            if category_field:
+                pending_ticket["intake_stage"] = "initial_contact"
+                return _ask_for_ticket_field(
+                    state, history, user_message, pending_ticket, category_field
+                )
+            pending_ticket["step"] = "additional_details"
+            initial_complaint = (
+                pending_ticket.get("original_complaint") or ""
+            ).strip()
+            if initial_complaint:
+                domain_result = _check_company_domain(
+                    initial_complaint, history, state.get("company_id")
+                )
+                if domain_result.get("decision", "UNCERTAIN") == "OUT_OF_DOMAIN":
+                    state.pop("pending_ticket", None)
+                    return _save_and_return(
+                        state, history, user_message,
+                        _domain_rejection_message(state.get("company_id")),
+                        ticket_created=False,
+                        conversation_status="out_of_domain",
+                        response_source="company_domain_validation",
+                    )
+                try:
+                    intent_result, intervention_result = _classify_issue(initial_complaint)
+                except Exception as exc:
+                    print(f"Initial-contact complaint classification failed: {exc}")
+                    return _save_and_return(
+                        state, history, user_message,
+                        "I couldn't assess the issue just now. Could you describe it once more?",
+                        ticket_created=False,
+                        conversation_status="complaint_validation_error",
+                    )
+                return _start_ticket_collection(
+                    state, history, user_message, initial_complaint,
+                    intent_result["intent"], intervention_result["intervention"],
+                    intervention_result["confidence"],
+                    _first_investigation_question(
+                        initial_complaint,
+                        conversation_history=history,
+                        company_id=state.get("company_id"),
+                    ),
+                )
+            pending_ticket["step"] = "additional_details"
+            return _save_and_return(
+                state, history, user_message,
+                "Thank you. Could you tell me a little more about the issue?",
+                ticket_created=False,
+                awaiting_additional_details=True,
+                conversation_status="collecting_additional_details",
+                response_source="contact_fields_collected",
+            )
+
         is_contact_email_field = (
             field.get("type") == "email" or field_key == "email"
         )
