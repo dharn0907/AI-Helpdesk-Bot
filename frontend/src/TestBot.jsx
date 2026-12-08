@@ -85,8 +85,7 @@ export default function TestBot({ chatbot }) {
   }
 
   function clearConversation() {
-    const confirmed = window.confirm("Clear this preview conversation and start a new test?");
-    if (!confirmed) return;
+    if (sending) return;
     localStorage.removeItem(storageKey(chatbot));
     localStorage.removeItem(`${storageKey(chatbot)}:session`);
     window.location.reload();
