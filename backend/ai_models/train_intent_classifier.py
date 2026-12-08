@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import torch
+from tqdm.auto import tqdm
 
 from torch.utils.data import DataLoader, TensorDataset
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
@@ -138,7 +139,13 @@ for epoch in range(EPOCHS):
     model.train()
     total_loss = 0
 
-    for batch in train_loader:
+    for batch in tqdm(
+        train_loader,
+        desc=f"Epoch {epoch + 1}/{EPOCHS} - training",
+        unit="batch",
+        dynamic_ncols=True,
+        smoothing=0.1
+    ):
         input_ids = batch[0].to(device)
         attention_mask = batch[1].to(device)
         labels_batch = batch[2].to(device)
@@ -165,7 +172,14 @@ for epoch in range(EPOCHS):
     actual = []
 
     with torch.no_grad():
-        for batch in val_loader:
+        for batch in tqdm(
+            val_loader,
+            desc=f"Epoch {epoch + 1}/{EPOCHS} - validation",
+            unit="batch",
+            dynamic_ncols=True,
+            smoothing=0.1,
+            leave=False
+        ):
             input_ids = batch[0].to(device)
             attention_mask = batch[1].to(device)
             labels_batch = batch[2].to(device)
