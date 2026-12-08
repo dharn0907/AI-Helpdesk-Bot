@@ -1806,24 +1806,15 @@ def _professionalize_ticket_field_question(field):
             "number?' or 'Give me your email'. Preserve exactly which information "
             "is requested. Do not add requirements, assumptions, explanations, "
             "greetings, or multiple questions. Do not answer the question. "
-            "Return only the rewritten question.
-
-"
-            "Tone examples:
-"
+            "Return only the rewritten question.\n\n"
+            "Tone examples:\n"
             "Phone: 'Could you please share your phone number so our support team "
-            "can contact you regarding this issue?'
-"
+            "can contact you regarding this issue?'\n"
             "Email: 'Could you please share the email address where our support "
-            "team can send updates about this issue?'
-"
+            "team can send updates about this issue?'\n"
             "Customer ID: 'Could you please provide your customer ID so we can "
-            "identify your account and assist you?'
-
-"
-            f"Field label: {label}
-Field type: {field_type}
-"
+            "identify your account and assist you?'\n\n"
+            f"Field label: {label}\nField type: {field_type}\n"
             f"Administrator's wording (guidance only, not text to copy): {raw_prompt}"
         )
         polished = extract_response_text(response.content).strip().strip('"').strip("'")
