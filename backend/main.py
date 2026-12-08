@@ -1787,7 +1787,7 @@ def _ticket_custom_fields_for_storage(pending_ticket, company_id):
 
 
 def _professionalize_ticket_field_question(field):
-    """Turn an admin's rough field prompt into a concise, polite customer question."""
+    """Generate a consistently polite, clear question for a configured intake field."""
     label = str(field.get("label") or "the requested information").strip()
     raw_prompt = str(field.get("prompt") or "").strip()
     field_type = str(field.get("type") or "text").strip().lower()
@@ -1796,28 +1796,67 @@ def _professionalize_ticket_field_question(field):
 
     try:
         response = conversation_llm.invoke(
-            "Rewrite the administrator's rough field question as one polished, "
-            "natural, professional customer-facing question. Preserve exactly "
-            "what information is being requested. Do not add new requirements, "
-            "examples, assumptions, explanations, or a greeting. Do not answer "
-            "the question. Return only the rewritten question.\n\n"
-            f"Field label: {label}\nField type: {field_type}\n"
+            "You are writing a customer-facing message for a professional support "
+            "assistant. Rewrite the administrator's rough field prompt as exactly "
+            "ONE warm, courteous, natural question. The customer has already "
+            "described a support issue, so make the request feel helpful and "
+            "connected to getting that issue resolved. Use polite phrasing such as "
+            "'Could you please share...' or 'May I have...' rather than blunt "
+            "wording. Never use abrupt questions such as 'What is your phone "
+            "number?' or 'Give me your email'. Preserve exactly which information "
+            "is requested. Do not add requirements, assumptions, explanations, "
+            "greetings, or multiple questions. Do not answer the question. "
+            "Return only the rewritten question.
+
+"
+            "Tone examples:
+"
+            "Phone: 'Could you please share your phone number so our support team "
+            "can contact you regarding this issue?'
+"
+            "Email: 'Could you please share the email address where our support "
+            "team can send updates about this issue?'
+"
+            "Customer ID: 'Could you please provide your customer ID so we can "
+            "identify your account and assist you?'
+
+"
+            f"Field label: {label}
+Field type: {field_type}
+"
             f"Administrator's wording (guidance only, not text to copy): {raw_prompt}"
         )
         polished = extract_response_text(response.content).strip().strip('"').strip("'")
-        if polished and len(polished) <= 240 and not polished.lower().startswith(("as an ai", "here is")):
-            return polished if polished.endswith(("?", ".", "!")) else polished + "?"
-    except Exception:
-        pass
+        polite_opening = re.match(
+            r"^(could you please|would you please|may i|would you mind|"
+            r"please share|please provide|please let us know)\b",
+            polished,
+            re.IGNORECASE,
+        )
+        if (
+            polished
+            and len(polished) <= 240
+            and polite_opening
+            and "?" in polished
+            and not polished.lower().startswith(("as an ai", "here is"))
+        ):
+            return polished
+    except Exception as exc:
+        print(f"LLM intake question professionalization failed: {exc}")
 
-    # Keep intake usable during temporary LLM outages without echoing the
-    # administrator's rough wording to customers.
+    # Safe, consistently courteous fallback if the LLM returns blunt wording
+    # or is temporarily unavailable.
     if field_type == "email":
-        return "What email address should our support team use to contact you?"
+        return (
+            "Could you please share the email address where our support team "
+            "can send updates about this issue?"
+        )
     if field_type == "phone":
-        return "What phone number should our support team use to contact you?"
-    return f"Could you please provide your {label.lower()}?"
-
+        return (
+            "Could you please share your phone number so our support team can "
+            "contact you regarding this issue?"
+        )
+    return f"Could you please provide your {label.lower()} so we can assist you with this issue?"
 
 def _ask_for_ticket_field(state, history, user_message, pending_ticket, field):
     pending_ticket["step"] = "collecting_custom_fields"
