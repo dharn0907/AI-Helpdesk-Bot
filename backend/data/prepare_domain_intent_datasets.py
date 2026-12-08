@@ -189,7 +189,8 @@ def main():
 
     # CLINC OOS examples are explicitly used only as broad GENERAL_QUERY /
     # non-support examples; do not mislabel them as complaint subtypes.
-    clinc = load_dataset("clinc/clinc_oos")
+    # CLINC requires an explicit config; "plus" includes its full intent set and OOS examples.
+    clinc = load_dataset("clinc/clinc_oos", "plus")
     for split_name, split in clinc.items():
         for item in split:
             intent = item.get("intent")
