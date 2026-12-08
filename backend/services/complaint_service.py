@@ -29,6 +29,28 @@ id_to_label = {
 }
 
 
+def _disambiguate_missing_components(message: str, predicted_intent: str) -> str:
+    """Separate missing components of a received product from a missing parcel item."""
+    normalized = re.sub(r"\s+", " ", message.casefold()).strip()
+    component_missing = bool(
+        re.search(
+            r"\b(?:missing\s+(?:keys?|keycaps?|buttons?|parts?|components?|pieces?)|"
+            r"(?:keys?|keycaps?|buttons?|parts?|components?|pieces?)\s+(?:are\s+)?missing)\b",
+            normalized,
+        )
+    )
+    whole_item_missing = bool(
+        re.search(
+            r"\b(?:missing\s+(?:item|product|package|parcel)|"
+            r"(?:item|product|package|parcel)\s+(?:is\s+)?missing)\b",
+            normalized,
+        )
+    )
+    if predicted_intent == "delivery_issue" and component_missing and not whole_item_missing:
+        return "product_issue"
+    return predicted_intent
+
+
 def classify_complaint(message: str):
 
     if not message or not message.strip():
@@ -61,29 +83,11 @@ def classify_complaint(message: str):
     predicted_intent = id_to_label[predicted_id.item()]
     intent_confidence = round(confidence.item(), 4)
 
-    # Narrow semantic disambiguation: a received product with missing
-    # physical components (for example, a keyboard with missing keys) is
-    # a product defect/incomplete-product issue, not a shipping issue.
-    # A whole item missing from the parcel remains a delivery issue.
-    # Keep the original BERT output for diagnostics.
+    # Keep the original BERT output for diagnostics. Correct only the
+    # narrow ambiguity between a missing product component and a missing parcel item.
     model_intent = predicted_intent
-    normalized = re.sub(r"\s+", " ", message.casefold()).strip()
-    component_missing = bool(
-        re.search(
-            r"\b(?:missing\s+(?:keys?|keycaps?|buttons?|parts?|components?|pieces?)|"
-            r"(?:keys?|keycaps?|buttons?|parts?|components?|pieces?)\s+(?:are\s+)?missing)\b",
-            normalized,
-        )
-    )
-    whole_item_missing = bool(
-        re.search(
-            r"\b(?:missing\s+(?:item|product|package|parcel)|"
-            r"(?:item|product|package|parcel)\s+(?:is\s+)?missing)\b",
-            normalized,
-        )
-    )
-    if model_intent == "delivery_issue" and component_missing and not whole_item_missing:
-        predicted_intent = "product_issue"
+    predicted_intent = _disambiguate_missing_components(message, predicted_intent)
+    if predicted_intent != model_intent:
         print(
             "INTENT DISAMBIGUATION: BERT delivery_issue -> product_issue "
             "(missing physical product component)"
