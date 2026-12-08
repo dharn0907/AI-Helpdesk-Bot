@@ -1,274 +1,143 @@
 # AI Helpdesk Bot
 
-An AI-powered customer support chatbot designed to answer customer questions, retrieve useful information from a company knowledge base, learn from previously resolved support tickets, and create support tickets when human assistance is needed.
+A multi-company AI helpdesk platform that combines conversational AI, company-specific knowledge retrieval, historical ticket intelligence, and structured support-ticket workflows.
 
-**Repository:** https://github.com/dharn0907/AI-Helpdesk-Bot
+Repository: https://github.com/dharn0907/AI-Helpdesk-Bot
 
----
+## Project at a glance
 
-## Contents
+The platform has three main user-facing applications backed by a Python API:
 
-- [Project Overview](#project-overview)
-- [Features](#features)
-- [System Architecture](#system-architecture)
-- [How the Conversation Works](#how-the-conversation-works)
-- [MCP Integration](#mcp-integration)
-- [Technology Stack](#technology-stack)
-- [Repository Structure](#repository-structure)
-- [Requirements](#requirements)
-- [Setup](#setup)
-- [Run the Application](#run-the-application)
-- [Testing MCP](#testing-mcp)
-- [Configuration and Secrets](#configuration-and-secrets)
-- [Troubleshooting](#troubleshooting)
-- [Limitations](#limitations)
-- [Future Improvements](#future-improvements)
+- **Customer chat** – lets customers ask general questions and get support.
+- **Agent frontend** – provides the support-agent interface.
+- **Internal platform dashboard** – provides platform-level administration and monitoring.
+- **FastAPI backend** – handles conversations, AI orchestration, knowledge retrieval, ticket workflows, authentication, and persistence.
 
----
+The application is designed for multiple client companies. Company and chatbot context must be applied to knowledge retrieval and ticket operations so one tenant's information is not exposed to another.
 
-## Project Overview
+## Main capabilities
 
-Traditional support systems often require customers to search FAQs, repeat their problems, or contact support through separate channels. This project combines a conversational AI interface with helpdesk ticket workflows to make customer support easier.
+### Conversational AI
 
-The chatbot first tries to resolve the customer's question using the company's configured knowledge and relevant historical tickets. If the problem cannot be resolved through the available information, the system can collect details and create a ticket for human support.
+- Maintains conversation context and routes customer messages to the appropriate workflow.
+- Uses a first-level BERT intent classifier together with LLM-based conversation understanding.
+- Uses a configurable Gemini model for response generation and selected interpretation tasks; the model is selected through backend configuration/environment settings.
+- Uses company bot instructions to guide tone, scope, and handoff behavior.
+- Uses Zep memory integration for conversation context where configured.
 
-The system is designed as a chatbot and support-assistance system—not as an autonomous human support agent.
+### Separate knowledge sources
 
-### Goals
+The knowledge-base workflow supports separate knowledge sources for different purposes:
 
-1. Understand the customer's message and intent.
-2. Answer product or service questions using the configured company knowledge.
-3. Retrieve relevant previously resolved tickets to reuse their solutions when appropriate.
-4. Avoid unnecessary duplicate tickets.
-5. Collect the required information and create a support ticket when escalation is needed.
-6. Keep each company's knowledge and support data separated.
+- **General KB** – company, product, and service information for ordinary questions.
+- **Ticket KB** – support policies, troubleshooting, returns/replacements, and issue-resolution material used in support workflows.
 
----
+The intended routing is to retrieve from the source relevant to the current request rather than loading every knowledge record for every message. Uploaded knowledge and retrieval must remain scoped to the relevant company/chatbot.
 
-## Features
+### Support investigation and ticket intake
 
-### Conversational support
+The support workflow is designed to establish that the customer has a genuine support issue before creating a ticket. Depending on the company's intake configuration, it can:
 
-- Chat-based customer interaction.
-- Conversation history and context handling.
-- Intent recognition and routing for different types of customer requests.
-- LLM-assisted response generation.
-- Responses grounded in available company information and retrieved context.
+1. Recognize a support request or complaint.
+2. Collect the customer details required by that company (for example, email or phone).
+3. Ask relevant follow-up questions to understand what happened.
+4. Validate the issue against the company's supported business domain and available context.
+5. Check for related or duplicate tickets.
+6. Create a support ticket when the information is sufficient and the workflow permits it.
 
-### Company knowledge base
+Ticket intake requirements and conversation behavior are configurable through company settings where supported. A customer asking a general question, greeting the bot, or discussing an unrelated order action should not automatically be treated as a request to cancel a support ticket.
 
-- Company-specific knowledge is used to ground responses.
-- The shared language model is used for understanding and response generation; company-specific knowledge is supplied as context rather than requiring a separate LLM to be trained for each company.
-- Company data should remain isolated from other companies' data.
+### Historical ticket intelligence
 
-### Historical ticket retrieval
+- Uses semantic retrieval to find relevant previous support cases.
+- Can retrieve approved/resolved solutions to help answer similar customer problems.
+- Uses similarity and duplicate-detection checks to reduce unnecessary repeat tickets.
+- Retrieval results are supporting context, not proof that two customer issues have the same cause.
 
-- Searches previously handled support tickets for relevant problems.
-- Uses semantic similarity to retrieve tickets that may describe the same or a related issue, even when the wording differs.
-- Can use solutions from closed/resolved tickets to help answer a new customer.
-- Retrieval results are used as context; a similar ticket is not automatically assumed to be a correct solution for every customer.
+### Company and platform management
 
-### Ticket management
+- Company-specific chatbot configuration and knowledge management.
+- Company-scoped ticket and conversation operations.
+- Company authentication and administration routes.
+- Internal administration APIs and a separate internal dashboard.
 
-- Collects issue details and customer information needed for ticket creation.
-- Creates support tickets through the backend ticket workflow.
-- Includes duplicate-ticket checks to help prevent repeated submissions.
-- Supports escalation when a customer requests human support.
-- Tracks ticket/conversation information through backend services.
+### MCP integration
 
-### MCP (Model Context Protocol)
+The project includes a Model Context Protocol (MCP) server for exposing selected helpdesk capabilities to compatible clients. The server validates company/chatbot scope for operations that access tenant data.
 
-- Includes an MCP server in `backend/mcp_server/server.py`.
-- Exposes backend retrieval capabilities as MCP tools.
-- MCP tools provide a standardized interface for AI/application components to access supported backend functions.
-- An MCP client service is included in `backend/services/mcp_client_service.py`.
-
-### Additional processing
-
-The backend also contains image/OCR-related routes and services. Availability and exact behavior depend on the current configuration and installed dependencies.
-
----
-
-## System Architecture
+## Architecture
 
 ```mermaid
 flowchart TD
-    A[Customer] --> B[React Chat Interface]
-    B --> C[FastAPI Backend]
-    C --> D[Conversation State and Context]
-    D --> E[NLP / Intent Classification]
-    E --> F{Request Type}
-    F -->|Product or FAQ question| G[Company Knowledge Base]
-    F -->|Support issue| H[Historical Ticket Retrieval]
-    F -->|Ticket / Human Support| I[Ticket Workflow]
-    H --> J[Semantic Similarity Search]
-    J --> K[Relevant Solved Tickets]
-    G --> L[Retrieved Context]
-    K --> L
-    L --> M[LLM Response Generation]
-    M --> N[Resolution Check / Customer Reply]
-    N -->|Resolved| B
-    N -->|Needs support| I
-    I --> O[Ticket Creation and Duplicate Check]
-    O --> P[Helpdesk Database / Ticket Records]
-    C <--> Q[MCP Client Service]
-    Q <--> R[MCP Server and Tools]
-    R --> H
+    C[Customer] --> UI[Customer Chat]
+    A[Support Agent] --> AF[Agent Frontend]
+    UI --> API[FastAPI Backend]
+    AF --> API
+    ID[Internal Dashboard] --> IA[Internal Admin APIs]
+    IA --> API
+    API --> CONV[Conversation State and Memory]
+    CONV --> INTENT[BERT Intent Classification]
+    INTENT --> LLM[LLM Conversation Understanding]
+    LLM --> ROUTE{Request Type}
+    ROUTE -->|General question| GKB[General Knowledge Base]
+    ROUTE -->|Support issue| TKB[Ticket Knowledge Base]
+    ROUTE -->|Ticket workflow| INTAKE[Customer Details and Issue Investigation]
+    GKB --> RESP[Response Generation]
+    TKB --> RESP
+    INTAKE --> CHECK[Issue Validation and Duplicate Checks]
+    CHECK --> TICKET[Ticket Records]
+    RESP --> UI
+    API <--> MCP[MCP Client / MCP Server]
+    API <--> DB[(Database)]
 ```
 
-### Architecture components
-
-| Component | Responsibility |
-|---|---|
-| React frontend | Customer-facing chat UI and interaction |
-| FastAPI backend | API layer and coordination of chatbot workflows |
-| Conversation management | Maintains session/context and conversation state |
-| Intent classification / NLP | Identifies what the customer is asking for and supports routing |
-| Knowledge retrieval | Finds relevant company-specific information |
-| Historical ticket retrieval | Finds semantically related prior support cases |
-| LLM service | Generates natural-language replies using relevant context |
-| Ticket services | Collects ticket details, checks duplicates, and creates tickets |
-| MCP server | Exposes supported backend capabilities through MCP tools |
-| Database | Stores application, conversation, and ticket data as configured |
-
----
-
-## How the Conversation Works
-
-A typical customer interaction follows this sequence:
-
-1. The customer sends a message in the web chat.
-2. The frontend sends it to the backend API.
-3. The backend uses conversation context and NLP/intent classification to understand the request.
-4. The system searches the appropriate company knowledge or historical support information when needed.
-5. Retrieved information is passed to the response-generation component as context.
-6. The chatbot returns an answer or asks a clarifying question.
-7. If the customer still needs support or explicitly requests human support, the ticket workflow collects the required information.
-8. The system checks for possible duplicate tickets and creates a ticket through the backend workflow.
-9. The chatbot confirms the ticket details to the customer.
-
-### Historical-ticket reuse
-
-When a customer describes a problem, the retrieval service can search previously resolved tickets for similar cases. If a relevant resolution is found, the chatbot can present the solution and ask whether it helped.
-
-This is retrieval-based improvement: useful prior resolutions can be reused through retrieval without retraining the entire language model on every ticket.
-
----
-
-## MCP Integration
-
-**Model Context Protocol (MCP)** is a standardized protocol for connecting AI applications to tools and external capabilities.
-
-In this project, MCP is used to expose selected backend capabilities—particularly support-ticket retrieval—as tools that an MCP-compatible client can discover and invoke.
-
-### MCP files
-
-```text
-backend/
-├── mcp_server/
-│   └── server.py
-└── services/
-    └── mcp_client_service.py
-```
-
-- `mcp_server/server.py` — defines and runs the MCP server and its exposed tools.
-- `mcp_client_service.py` — client-side integration used by the backend to communicate with MCP functionality.
-
-### Start the MCP server
-
-Open a separate PowerShell terminal:
-
-```powershell
-cd D:\bot\AI-Helpdesk-Bot\backend
-.\venv\Scripts\python.exe -m mcp_server.server
-```
-
-Keep this terminal running if your current application setup requires the MCP server as a separate process.
-
-### Inspect MCP tools with MCP Inspector
-
-If Node.js/npm are installed, launch the Inspector:
-
-```powershell
-npx @modelcontextprotocol/inspector
-```
-
-Follow the local URL printed in the terminal.
-
-For a local **STDIO** connection, configure:
-
-- **Command:** `D:\bot\AI-Helpdesk-Bot\backend\venv\Scripts\python.exe`
-- **Arguments:** `-m mcp_server.server`
-- **Working directory:** `D:\bot\AI-Helpdesk-Bot\backend`
-
-Connect to the server and use the Inspector's tools view to see the tools actually exposed by the current server implementation, inspect their input schemas, and test calls.
-
-> MCP is a backend integration. The customer-facing chat interface does not need to display MCP itself.
-
----
-
-## Technology Stack
+## Technology stack
 
 | Area | Technology |
 |---|---|
-| Frontend | React, Vite, JavaScript |
-| Backend/API | Python, FastAPI |
-| API server | Uvicorn |
-| AI response generation | Gemini integration (configured in backend) |
-| NLP / ML | Python ML ecosystem; model/service implementations are in `backend/ai_models` and `backend/services` |
-| Semantic retrieval | Sentence Transformers / embeddings-based similarity (used by retrieval components) |
-| MCP | Model Context Protocol Python SDK / FastMCP |
-| Data layer | Database and ORM models in `backend/database` |
-| OCR/image processing | Backend image/OCR services (optional/configuration-dependent) |
+| Customer chat | React, Vite, JavaScript |
+| Agent frontend | React, Vite, React Router |
+| Internal dashboard | React, Vite |
+| Backend/API | Python, FastAPI, Uvicorn |
+| Intent classification | BERT via Hugging Face Transformers and PyTorch |
+| LLM | Gemini API, selected through configuration |
+| Semantic retrieval | Sentence Transformers / embeddings |
+| Conversation memory | Zep integration (when configured) |
+| Database | SQLAlchemy with the configured database; PostgreSQL is used in the deployment setup |
+| MCP | Python MCP SDK / FastMCP |
+| OCR | Backend image/OCR services (dependency/configuration dependent) |
 
----
-
-## Repository Structure
+## Repository structure
 
 ```text
 AI-Helpdesk-Bot/
 ├── backend/
 │   ├── main.py
-│   ├── ai_models/
-│   ├── database/
-│   │   └── models.py
-│   ├── mcp_server/
-│   │   └── server.py
-│   ├── routes/
-│   │   └── ticket_routes.py
-│   ├── services/
-│   │   ├── mcp_client_service.py
-│   │   ├── conversation_logging_service.py
-│   │   ├── duplicate_ticket_service.py
-│   │   ├── similar_ticket_service.py
-│   │   └── ticket_retrieval_service.py
-│   ├── tests/
-│   ├── venv/                 # Local virtual environment (not committed)
-│   └── ...
-├── frontend/
-│   ├── src/
-│   │   └── App.jsx
-│   ├── package.json
-│   └── ...
-├── agent-frontend/            # If present in this checkout
-├── .gitignore
+│   ├── ai_models/             # Intent model and training code
+│   ├── data/                  # Model training data (where included)
+│   ├── database/              # Database connection and ORM models
+│   ├── mcp_server/            # MCP server
+│   ├── routes/                # FastAPI route modules
+│   ├── services/              # LLM, retrieval, ticket, memory, and support logic
+│   ├── tests/                 # Backend tests
+│   └── requirements.txt
+├── frontend/                  # Customer-facing chat application
+├── agent-frontend/             # Support-agent application
+├── internal-dashboard/         # Internal platform dashboard
 └── README.md
 ```
 
-The repository may contain additional modules and data folders; the structure above highlights the main application components.
-
----
+The repository may contain additional modules and assets. Local virtual environments, secrets, model checkpoints, and generated files should not be committed unless intentionally versioned.
 
 ## Requirements
 
-- Windows 10/11 (commands below are written for PowerShell)
-- Python 3.11 recommended for the current development environment
-- Node.js and npm
-- Git
-- API credentials for the external LLM provider used by your backend, if required
-- Database configuration required by the current project setup
-
----
+- Windows 10/11 (the commands below use PowerShell; adapt paths/commands for other operating systems).
+- Python 3.11 for the current development setup.
+- Node.js and npm.
+- Git.
+- Access credentials for the configured Gemini model and other external services used by your environment.
+- Database credentials and a reachable database.
+- Optional/configuration-dependent services such as Zep and OCR dependencies.
 
 ## Setup
 
@@ -279,188 +148,199 @@ git clone https://github.com/dharn0907/AI-Helpdesk-Bot.git
 cd AI-Helpdesk-Bot
 ```
 
-### 2. Set up the Python backend
+### 2. Create or activate the backend environment
 
 ```powershell
 cd backend
 py -3.11 -m venv venv
 .\venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-```
-
-Install the backend dependencies using the repository's dependency file, if present:
-
-```powershell
 pip install -r requirements.txt
 ```
 
-If the project dependency file has a different name or is maintained in another directory, use the dependency file committed with the repository.
+The dependency manifest may not include every optional or locally used package yet. If startup reports a missing module, install the corresponding project dependency and keep the dependency manifest in sync.
 
 ### 3. Configure environment variables
 
-Create a local `.env` file in the location expected by the backend configuration. Use the project's `.env.example` as a template if one is present.
+Create the backend `.env` file in the location expected by the backend configuration. Configure the required values for:
 
-Add the required API credentials and database configuration for your local setup. Do not commit the real `.env` file.
+- Gemini API credentials and the selected model.
+- Database connection.
+- Zep or other memory services, if enabled.
+- Any other integrations enabled in your deployment.
 
-### 4. Set up the frontend
+Use placeholder values in any example environment file. Never commit API keys, passwords, OTP secrets, SMTP credentials, or production connection strings.
 
-Open another PowerShell terminal:
+### 4. Install frontend dependencies
+
+Open a separate PowerShell terminal for each frontend:
 
 ```powershell
 cd D:\bot\AI-Helpdesk-Bot\frontend
 npm install
 ```
 
----
+```powershell
+cd D:\bot\AI-Helpdesk-Bot\agent-frontend
+npm install
+```
 
-## Run the Application
+```powershell
+cd D:\bot\AI-Helpdesk-Bot\internal-dashboard
+npm install
+```
 
-### Backend
+## Run locally
 
-From the backend directory, with the virtual environment installed:
+Start each required process in its own terminal.
+
+### Backend API
 
 ```powershell
 cd D:\bot\AI-Helpdesk-Bot\backend
 .\venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-Backend base URL:
+- API base URL: http://127.0.0.1:8000
+- API documentation (when enabled): http://127.0.0.1:8000/docs
 
-```text
-http://127.0.0.1:8000
-```
-
-If the API defines OpenAPI documentation, check:
-
-```text
-http://127.0.0.1:8000/docs
-```
-
-### Frontend
-
-In another terminal:
+### Customer chat
 
 ```powershell
 cd D:\bot\AI-Helpdesk-Bot\frontend
 npm run dev
 ```
 
-Open the Vite URL printed in the terminal (commonly `http://localhost:5173`).
+Open the local URL printed by Vite.
 
-> If your frontend or backend uses a different port, follow the URL printed by the development server and the API configuration in the code.
+### Agent frontend
 
-### MCP server (separate terminal, if required)
+```powershell
+cd D:\bot\AI-Helpdesk-Bot\agent-frontend
+npm run dev
+```
+
+Open the local URL printed by Vite.
+
+### Internal dashboard
+
+```powershell
+cd D:\bot\AI-Helpdesk-Bot\internal-dashboard
+npm run dev
+```
+
+Open the local URL printed by Vite. The internal dashboard currently uses Vite's configured host/port settings; use the URL shown in its terminal.
+
+### MCP server
+
+The MCP server is a separate process when the running backend/client configuration requires it:
 
 ```powershell
 cd D:\bot\AI-Helpdesk-Bot\backend
 .\venv\Scripts\python.exe -m mcp_server.server
 ```
 
----
+The MCP server is configured for local port `8001`. Start it in a separate terminal and check its output for startup errors.
 
-## Testing MCP
+## Train the first-level intent classifier
 
-1. Start the MCP server in its terminal.
-2. Launch MCP Inspector with `npx @modelcontextprotocol/inspector`.
-3. Connect using the local STDIO configuration listed in [MCP Integration](#mcp-integration).
-4. Inspect the available tools.
-5. Select a tool, enter its required input, and execute it.
-6. Review the tool output to confirm what data the server returns.
+The repository contains training code for the BERT first-level intent classifier under `backend/ai_models`. Training uses the dataset configured by the training script and writes model artifacts to the configured model directory.
 
-For retrieval tools, use test data that is safe to share and avoid exposing private customer records during a demonstration.
+Before training:
 
----
+- Activate the backend virtual environment.
+- Confirm the training dataset exists at the path expected by the script.
+- Ensure the required ML packages are installed.
+- Keep a backup of a working model checkpoint before replacing it.
 
-## Configuration and Secrets
+Use the training script or PowerShell helper provided in the current branch. Training duration depends on dataset size, hardware, and whether CUDA is available.
 
-- Keep API keys and credentials in local environment variables or `.env` files.
-- Do not commit API keys, access tokens, passwords, private customer data, database files, or local model artifacts.
-- Keep `.env`, virtual environments, caches, generated files, and private datasets excluded in `.gitignore`.
-- Use `.env.example` with placeholder values to document required configuration without exposing secrets.
-- Apply company/customer data isolation to retrieval and ticket queries.
+## Tests and validation
 
----
+Run backend tests from the backend directory using the project's virtual environment:
+
+```powershell
+cd D:\bot\AI-Helpdesk-Bot\backend
+.\venv\Scripts\python.exe -m pytest
+```
+
+For a focused ticket-conversation test, if the test module exists in the checkout:
+
+```powershell
+.\venv\Scripts\python.exe -m pytest tests\test_ticket_conversation.py -q
+```
+
+Useful syntax/import check:
+
+```powershell
+.\venv\Scripts\python.exe -m compileall -q .
+```
+
+Run the relevant frontend build before shipping frontend changes:
+
+```powershell
+npm run build
+```
+
+## Configuration and data safety
+
+- Keep secrets in environment variables or local `.env` files.
+- Do not commit customer personal data, production database dumps, credentials, or private uploaded knowledge-base files.
+- Scope company data access by the authenticated company and the relevant chatbot.
+- Test tenant isolation when changing knowledge retrieval, ticket retrieval, or MCP tools.
+- Treat LLM output and retrieved historical content as untrusted input; validate important workflow decisions in backend logic.
+- Keep local virtual environments, caches, and generated model files out of Git unless intentionally required.
 
 ## Troubleshooting
 
-### Backend does not start
+### Backend fails to start
 
-- Confirm Python 3.11 is installed.
-- Activate the correct backend virtual environment.
-- Install dependencies from the backend dependency file.
-- Check the terminal traceback and required environment variables.
-- Ensure the configured port is not already in use.
+- Run it from the `backend` directory.
+- Use `backend\venv\Scripts\python.exe`, not an unrelated global Python installation.
+- Check missing dependencies, environment variables, database connectivity, and the traceback.
+- Confirm port `8000` is not already in use.
 
-### Frontend cannot connect to the backend
+### Frontend cannot reach the API
 
-- Confirm the backend is running.
-- Check the frontend API base URL.
-- Check backend CORS configuration for the frontend's local URL/port.
-- Check browser developer tools for the request error.
+- Confirm the backend is running on the expected host and port.
+- Check the frontend API base URL and CORS configuration.
+- Inspect the browser console and Network panel for the failing request.
 
-### MCP server fails to launch
+### BERT model loads on CPU instead of CUDA
 
-- Run the command from the backend directory.
-- Confirm the virtual environment contains the MCP package.
-- Verify the module path `mcp_server.server`.
-- Review the MCP server terminal for startup errors.
+- Check that the active virtual environment has a CUDA-enabled PyTorch build compatible with the installed NVIDIA driver.
+- Run the application with the backend virtual-environment Python.
+- Review startup logs to confirm the device selected by the classifier.
 
-### MCP Inspector cannot connect
+### Gemini requests fail
 
-- Confirm the command points to the project's virtual-environment Python executable.
-- Confirm the arguments are `-m mcp_server.server`.
-- Set the working directory to the backend directory.
-- Ensure the server process can start independently.
+- Confirm the API key and selected model are configured correctly.
+- Check provider availability, quota, and network connectivity.
+- A temporary provider-side 5xx response may require retrying later or selecting another supported model.
 
-### AI response or retrieval errors
+### MCP server does not start
 
-- Check required API credentials.
-- Check network connectivity to the configured model provider.
-- Confirm the retrieval model and its dependencies are installed.
-- Review the backend logs for retrieval, model-loading, or database errors.
+- Run the command from the `backend` directory.
+- Use the virtual-environment Python executable.
+- Confirm the MCP package is installed and port `8001` is available.
 
----
+## Important implementation notes
 
-## Limitations
+- The README describes the intended application architecture; exact optional integrations depend on environment configuration.
+- Do not assume that a ticket should be created from a vague message alone. Complaint validation and required intake details are part of the support workflow.
+- A customer order cancellation and cancellation of a helpdesk ticket are different actions and must be interpreted separately.
+- A similar historical ticket should not be treated as an exact match without checking the current customer's issue.
+- Tenant isolation is a core requirement for all company-scoped data.
 
-- AI-generated answers may be incomplete or incorrect; retrieved context does not guarantee correctness.
-- A semantically similar ticket may not have the same root cause as the current customer's problem.
-- Retrieval quality depends on the quality, availability, and relevance of historical ticket data.
-- Human support tickets may still be necessary for unresolved, sensitive, or complex issues.
-- External AI services may require valid credentials, internet access, and may have usage limits.
-- The exact supported integrations and tools depend on the configuration and code deployed.
+## Development workflow
 
----
+1. Create or switch to a feature branch.
+2. Make a focused change and add/update tests for the affected workflow.
+3. Run the relevant backend tests and frontend build.
+4. Review the diff for secrets, customer data, generated files, and unrelated changes.
+5. Commit with a descriptive message and push the branch.
 
-## Future Improvements
-
-Potential improvements include:
-
-- Stronger retrieval evaluation and relevance thresholds.
-- Customer feedback tracking to identify whether retrieved solutions resolve issues.
-- More robust ticket categorization and assignment.
-- Improved analytics for ticket trends, repeated issues, and resolution rates.
-- Expanded MCP tools and clearer tool-level permissions.
-- Automated testing for chat flows, ticket creation, duplicate detection, and retrieval.
-- Deployment configuration, monitoring, and logging.
-- Improved accessibility and multilingual customer experience.
-
----
-
-## Contributing / Development
-
-For local development:
-
-1. Create a branch for your change.
-2. Make the changes and run the relevant checks.
-3. Review the diff for secrets, generated files, and unrelated changes.
-4. Commit with a descriptive message.
-5. Push the branch and open a pull request (or merge according to your team's workflow).
-
----
-
-## Author / Project
+## Project
 
 **AI Helpdesk Bot**  
-Repository: [dharn0907/AI-Helpdesk-Bot](https://github.com/dharn0907/AI-Helpdesk-Bot)
-
+https://github.com/dharn0907/AI-Helpdesk-Bot
