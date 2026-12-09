@@ -3,3 +3,4 @@ SQLAlchemy
 phonenumbers>=8.13.0
 psycopg[binary]
 huggingface_hub==0.25.2
+langchain-openai
