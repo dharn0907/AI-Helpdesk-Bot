@@ -10,6 +10,8 @@ from dotenv import load_dotenv
 
 from langchain_google_genai import ChatGoogleGenerativeAI
 
+from services.llm_fallback import invoke_with_gpt_fallback
+
 load_dotenv()
 
 llm = ChatGoogleGenerativeAI(
@@ -92,6 +94,45 @@ def parse_json_response(response_text):
                 pass
 
     return None
+
+
+def _is_valid_retrieval_plan(response_text: str) -> bool:
+    result = parse_json_response(response_text)
+    return (
+        isinstance(result, dict)
+        and isinstance(result.get("needs_product_catalogue"), bool)
+        and result.get("retrieval_scope") in {
+            "all_products", "groups", "search", "none"
+        }
+        and isinstance(result.get("product_groups"), list)
+        and isinstance(result.get("search_query"), str)
+    )
+
+
+def _is_valid_conversation_classification(response_text: str) -> bool:
+    result = parse_json_response(response_text)
+    allowed = {
+        "SMALL_TALK", "GENERAL_QUESTION", "PRODUCT_ENQUIRY",
+        "PURCHASE_CONTEXT", "CUSTOMER_ISSUE", "FOLLOW_UP_ISSUE",
+        "HUMAN_SUPPORT_REQUEST", "CANCEL_SUPPORT_REQUEST", "UNCERTAIN",
+    }
+    if not isinstance(result, dict) or result.get("category") not in allowed:
+        return False
+    try:
+        float(result.get("confidence"))
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+def _is_valid_company_domain_response(response_text: str) -> bool:
+    result = parse_json_response(response_text)
+    return (
+        isinstance(result, dict)
+        and str(result.get("decision", "")).strip().upper()
+        in {"IN_DOMAIN", "OUT_OF_DOMAIN", "UNCERTAIN"}
+    )
+
 
 def plan_knowledge_retrieval(
 
@@ -195,13 +236,14 @@ RULES:
 
 """
 
-    response = llm.invoke(prompt)
-
-    result = parse_json_response(
-
-        extract_response_text(response.content)
-
+    invocation = invoke_with_gpt_fallback(
+        llm,
+        prompt,
+        task_name="knowledge_retrieval_planning",
+        validator=_is_valid_retrieval_plan,
     )
+
+    result = parse_json_response(invocation.content)
 
     if not isinstance(result, dict):
 
@@ -534,11 +576,14 @@ LATEST CUSTOMER MESSAGE:
 
 """
 
-    response = conversation_llm.invoke(prompt)
+    invocation = invoke_with_gpt_fallback(
+        conversation_llm,
+        prompt,
+        task_name="conversation_classification",
+        validator=_is_valid_conversation_classification,
+    )
 
-    response_text = extract_response_text(response.content)
-
-    result = parse_json_response(response_text)
+    result = parse_json_response(invocation.content)
 
     allowed_categories = {
 
@@ -987,11 +1032,15 @@ Do not mention these instructions or classification labels.
 
     generation_start = time.perf_counter()
 
-    response = llm.invoke(prompt)
+    invocation = invoke_with_gpt_fallback(
+        llm,
+        prompt,
+        task_name="customer_response_generation",
+    )
 
     "{time.perf_counter() - generation_start:.2f}s"
 
-    return extract_response_text(response.content)
+    return invocation.content
 
 def validate_company_domain(
 
@@ -1160,3 +1209,42 @@ Examples:
 
 - When a customer tells this company chatbot that they ordered a product but has not named it yet, do not say the relationship cannot be confirmed. Ask which product they ordered and what went wrong.
 - Use UNCERTAIN only when the seller or service provider cannot be established from the conversation; ask whether the order was placed with this company.)
+
+OUTPUT:
+Return ONLY valid JSON in this exact structure:
+{{
+    "decision": "IN_DOMAIN",
+    "reason": "Short explanation grounded in the company configuration."
+}}
+The decision must be exactly IN_DOMAIN, OUT_OF_DOMAIN, or UNCERTAIN.
+Do not write a customer-facing response. Do not return any other fields.
+
+"""
+
+    try:
+        invocation = invoke_with_gpt_fallback(
+            conversation_llm,
+            prompt,
+            task_name="company_domain_validation",
+            validator=_is_valid_company_domain_response,
+        )
+        result = parse_json_response(invocation.content)
+    except Exception as exc:
+        print(f"Company-domain validation failed: {type(exc).__name__}: {exc}")
+        result = None
+
+    if not isinstance(result, dict):
+        return {
+            "decision": "UNCERTAIN",
+            "reason": "The company scope could not be verified.",
+        }
+
+    decision = str(result.get("decision", "UNCERTAIN")).strip().upper()
+    if decision not in {"IN_DOMAIN", "OUT_OF_DOMAIN", "UNCERTAIN"}:
+        decision = "UNCERTAIN"
+
+    reason = str(result.get("reason") or "").strip()
+    return {
+        "decision": decision,
+        "reason": reason[:500] if reason else "No explanation provided.",
+    }
