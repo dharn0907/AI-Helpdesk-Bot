@@ -171,6 +171,19 @@ Create the backend `.env` file in the location expected by the backend configura
 
 Use placeholder values in any example environment file. Never commit API keys, passwords, OTP secrets, SMTP credentials, or production connection strings.
 
+### Optional GPT fallback
+
+Gemini remains the primary LLM provider. GPT is called only when a Gemini request fails, times out, returns an empty response, or produces invalid structured output. The fallback covers knowledge-retrieval planning, conversation classification, customer-response generation, and company-domain validation.
+
+Add these values to `backend/.env` to enable it:
+
+```env
+OPENAI_API_KEY=your_openai_api_key
+OPENAI_MODEL=gpt-4o-mini
+```
+
+The OpenAI API is usage-billed; a ChatGPT subscription does not include API credits. Keep the API key private and never commit it. GPT is initialized lazily, only when fallback is needed. If the OpenAI settings are absent, existing Gemini-only behavior is preserved.
+
 ### 4. Install frontend dependencies
 
 Open a separate PowerShell terminal for each frontend:
