@@ -1753,22 +1753,59 @@ def _ticket_email_required(company_id, intent, complaint=""):
 def _next_missing_ticket_field(pending_ticket, company_id, include_optional=False):
     values = pending_ticket.setdefault("custom_fields", {})
     skipped = set(pending_ticket.get("skipped_intake_fields") or [])
-    for field in _get_ticket_intake_fields(company_id, pending_ticket.get("intent"), _ticket_intake_context(pending_ticket)):
+
+    intake_fields = _get_ticket_intake_fields(
+        company_id,
+        pending_ticket.get("intent"),
+        _ticket_intake_context(pending_ticket),
+    )
+
+    # Preserve an order reference already included in the original complaint.
+    # Only accept mixed letter-and-digit identifiers to avoid mistaking
+    # a phone number for an order number.
+    complaint_text = " ".join(
+        str(value or "")
+        for value in (
+            pending_ticket.get("original_complaint"),
+            pending_ticket.get("issue_summary"),
+        )
+    )
+    order_match = re.search(
+        r"\b(?=[A-Z0-9_/-]{5,50}\b)"
+        r"(?=[A-Z0-9_/-]*[A-Z])"
+        r"(?=[A-Z0-9_/-]*\d)"
+        r"[A-Z0-9][A-Z0-9_/-]{4,49}\b",
+        complaint_text,
+    )
+
+    if order_match:
+        for field in intake_fields:
+            key = field.get("key")
+            label = str(field.get("label") or "").lower()
+            if (
+                str(key or "").lower()
+                in {"order_id", "order_number", "order_reference"}
+                or "order number" in label
+                or "order id" in label
+                or "order reference" in label
+            ):
+                values.setdefault(key, order_match.group(0))
+
+    # Global contact fields are collected separately.
+    for field in intake_fields:
         key = field.get("key")
-        # Global contact fields are collected by
-        # _next_missing_global_ticket_field(). Do not re-request the default
-        # email field during every investigation turn for an existing ticket.
+
         if key == "email" or field.get("type") == "email":
             continue
         if key in skipped:
             continue
         if not field.get("required", False) and not include_optional:
             continue
-        value = pending_ticket.get("customer_email") if (key == "email" or field.get("type") == "email") else values.get(key)
+
+        value = values.get(key)
         if value is None or not str(value).strip():
             return field
     return None
-
 
 def _ticket_custom_fields_for_storage(pending_ticket, company_id):
     values = pending_ticket.get("custom_fields") or {}
