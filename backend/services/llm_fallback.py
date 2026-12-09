@@ -82,6 +82,7 @@ def invoke_with_gpt_fallback(
     """
     primary_text = ""
     primary_returned = False
+    primary_exception = None
 
     try:
         primary_response = primary_llm.invoke(prompt)
@@ -92,11 +93,14 @@ def invoke_with_gpt_fallback(
         if validator is not None and not validator(primary_text):
             raise ValueError("Primary LLM response failed validation.")
         return LLMInvocationResult(content=primary_text, provider="primary")
-    except Exception as primary_error:
+    except Exception as exc:
+        # Keep a separate reference: Python clears the exception target after
+        # the except block, so it cannot safely be used later.
+        primary_exception = exc
         logger.warning(
             "Primary LLM invocation/validation failed for task '%s': %s",
             task_name,
-            primary_error,
+            exc,
         )
 
     try:
@@ -119,7 +123,7 @@ def invoke_with_gpt_fallback(
                 content=primary_text,
                 provider="primary_unvalidated",
             )
-        raise primary_error
+        raise primary_exception
     except Exception as fallback_error:
         logger.exception("GPT fallback failed for task '%s'.", task_name)
         raise RuntimeError(
