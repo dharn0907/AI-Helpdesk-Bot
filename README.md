@@ -171,6 +171,20 @@ Create the backend `.env` file in the location expected by the backend configura
 
 Use placeholder values in any example environment file. Never commit API keys, passwords, OTP secrets, SMTP credentials, or production connection strings.
 
+
+#### Optional GPT fallback (configuration deferred)
+
+The backend includes a lazy GPT fallback helper. It is designed to run only when a primary LLM call fails or its output fails a caller-supplied validation check. No model is hard-coded in the fallback code.
+
+When you are ready to configure it, add these entries to the backend `.env` file (the same backend environment file used for other backend secrets):
+
+```env
+OPENAI_API_KEY=your_api_key_here
+OPENAI_MODEL=your_selected_model_here
+```
+
+Do not commit the real key. Until both values are supplied, the fallback remains unconfigured. The helper is a provider-level building block; application call sites must explicitly use it before fallback is active in customer conversations.
+
 ### 4. Install frontend dependencies
 
 Open a separate PowerShell terminal for each frontend:
